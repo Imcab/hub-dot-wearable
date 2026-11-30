@@ -61,12 +61,14 @@ Un valor que todavía no es válido (sin dedo, o la temperatura sin estabilizar)
 | Oximetría | hub | `spo2` | % | decimal (1) | 95 – 100 |
 | Frecuencia cardiaca | hub | `hr` | lpm | entero | 60 – 100 |
 | Dedo en el sensor | hub | `finger` | — | booleano | `true` |
-| Temperatura axilar | dot | `temp_c` | °C | decimal (1) | 35.5 – 37.5 * |
-| Temperatura estable | dot | `temp_stable` | — | booleano | `true` |
+| Temperatura axilar (cruda, cada 30 s) | dot | `temp_c` | °C | decimal (1) | 35.5 – 37.5 * |
+| Temperatura estable | dot | `temp_stable` | — | booleano | `true` ** |
 | Pico de aceleración (últimos 5 s) | dot | `peak_g` | g | decimal (2) | 0 – 2.5 |
 | Caída | dot | `fall` | — | booleano | `false` |
 
 \* La axila marca unos 0.5 °C menos que la temperatura oral (36.1 – 37.2), por eso el rango baja.
+
+\*\* `temp_c` se manda desde la primera lectura del TMP117 (solo es `null` antes de esa lectura). `temp_stable` pasa a `true` cuando las últimas 10 lecturas (5 min) varían menos de 0.2 °C y están entre 34 y 42 °C; hasta entonces es la piel calentándose. Las alarmas `temp_low`/`temp_high` y la fila en `LecturaTemp` solo se generan con `temp_stable` en `true`.
 
 ### Ejemplos
 

@@ -222,8 +222,8 @@ static void service_temp(i2c_master_bus_handle_t bus, int64_t now_ms)
 
 // ---------- Payload MQTT ----------
 
-// Arma el payload del esquema de datos (README -> Esquema de datos). Lo que todavia no es
-// valido va como null, no como 0: un 0 se graficaria como lectura real
+// Arma el payload del esquema de datos (README -> Esquema de datos). Lo que todavia no se ha
+// leido va como null, no como 0: un 0 se graficaria como lectura real
 static size_t build_payload(char *out, size_t len)
 {
     JsonDocument doc;
@@ -231,7 +231,9 @@ static size_t build_payload(char *out, size_t len)
     doc["serie"] = board_serial();         // Dispositivo.numSerie, para guardarlo en la BD
     doc["ts"] = mqtt_timestamp();          // Unix UTC (segundos)
     doc["ts_sync"] = mqtt_time_synced();   // false = ts son segundos desde el arranque
-    if (s_temp_valid && s_temp_stable) {
+    // La temperatura va cruda desde la primera lectura; temp_stable dice si ya es la corporal
+    // (meseta de AxillaryTemp). Las alarmas de temperatura solo cuentan cuando es estable
+    if (s_temp_valid) {
         doc["temp_c"] = round(s_temp_c * 10.0) / 10.0; // C, un decimal
     } else {
         doc["temp_c"] = nullptr;
