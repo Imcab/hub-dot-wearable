@@ -104,11 +104,29 @@ El dashboard sabe si una placa está encendida pero sin usar por el campo `worn`
 | Tópico | Contenido | QoS | Retain |
 | --- | --- | --- | --- |
 | `reto2026/<equipo>/data` | El payload de arriba, solo mientras la placa está puesta | 1 | no |
+| `reto2026/<equipo>/imu` | `{"roll":-4,"pitch":12}`: inclinación del dot en grados respecto a la postura de cuando se lo pusieron, 5 veces por segundo, solo puesto. La usa el nivel del dashboard | 0 | no |
 | `reto2026/<equipo>/status/<placa>` | `{"device_id":"eq01-dot","online":true,"worn":true}` al conectar y cada vez que se la ponen o se la quitan (`"worn":false` = encendida pero sin usar). `{"device_id":"eq01-dot","online":false}` lo publica el broker (Last Will) si la placa se apaga o pierde el WiFi | 1 | sí |
 
 **¿Por qué QoS 1?** Garantiza que el broker recibe cada mensaje al menos una vez: si el WiFi parpadea después de mandarlo, el ESP32 lo reenvía hasta recibir el PUBACK. Para un adulto mayor no queremos perder una caída ni una lectura fuera de rango. QoS 0 sí podría perderlas, y QoS 2 agrega un saludo de 4 pasos que no hace falta, porque un duplicado se detecta por `device_id` + `ts`. Si la placa no está conectada al broker cuando toca publicar, ese payload se descarta (ya viene otro en 5 s); las caídas, además, se guardan en MySQL por HTTP con reintentos de hasta 10 min.
 
 El broker, el usuario y el equipo se configuran en `idf.py menuconfig` → *hub-dot WiFi*. Por defecto apuntan a Mosquitto en la laptop servidor (`mqtt://192.168.1.71:1883`, sin usuario). Para que las placas lleguen a Apache y a Mosquitto, en esa laptop hay que correr una vez, como administrador, `database/configurar_laptop.ps1` (abre el listener de Mosquitto y los puertos 80 y 1883 en el firewall).
+
+## Dashboard
+
+Página web en `dashboard/` (HTML, CSS y JS, sin compilar nada): pestañas **Resumen**, **Signos**, **Enfoque** (para proyectar) e **Historial**. Funciona en computadora y en celular.
+
+- **En vivo:** se conecta a Mosquitto por WebSocket con MQTT.js y escucha `data`, `status/+` e `imu` del equipo.
+- **Historial:** lee MySQL con `database/php/api_historico.php` (las mismas consultas que `historico.php`, en JSON).
+- Las librerías (ECharts, MQTT.js) y la letra están dentro de la carpeta: funciona sin internet.
+
+Para usarlo en la laptop servidor (XAMPP):
+
+1. Corre `database/configurar_laptop.ps1` (agrega el listener WebSocket 9001 a Mosquitto y abre el puerto).
+2. Copia `database/php/api_historico.php` junto a los demás PHP (`C:\xampp\htdocs\proyecto\`).
+3. Copia la carpeta `dashboard` a `C:\xampp\htdocs\proyecto\dashboard`.
+4. Abre `http://localhost/proyecto/dashboard/`, o desde el celular en la misma red `http://<IP de la laptop>/proyecto/dashboard/`.
+
+Parámetros opcionales en la URL: `?eq=eq04` (equipo), `?broker=ws://IP:9001` (otro broker), `?demo` (datos simulados, sin placas).
 
 ## Autores
 

@@ -1,5 +1,6 @@
 # Hub and dot 2026
-# Prepara la laptop servidor para que las placas lleguen a Apache (PHP + MySQL) y a Mosquitto.
+# Prepara la laptop servidor para que las placas lleguen a Apache (PHP + MySQL) y a Mosquitto,
+# y para que el dashboard se conecte a Mosquitto por WebSocket.
 # Correr UNA vez como administrador:
 #   clic derecho en PowerShell -> Ejecutar como administrador, y luego
 #   powershell -ExecutionPolicy Bypass -File "C:\Users\zorri\Downloads\hub-dot-wearable\database\configurar_laptop.ps1"
@@ -26,13 +27,26 @@ allow_anonymous true
 } else {
     Write-Host 'mosquitto.conf: ya estaba configurado'
 }
+# El dashboard (navegador) habla MQTT sobre WebSocket: segundo listener en el 9001
+$marcaWs = '# --- hub-dot dashboard ---'
+if (-not (Select-String -Path $conf -SimpleMatch $marcaWs -Quiet)) {
+    Add-Content -Path $conf -Encoding ascii -Value @"
+
+$marcaWs
+# MQTT sobre WebSocket para el dashboard (MQTT.js en el navegador)
+listener 9001 0.0.0.0
+protocol websockets
+"@
+    Write-Host 'mosquitto.conf: listener WebSocket 9001 agregado'
+}
 Restart-Service mosquitto
 Write-Host 'Servicio mosquitto reiniciado'
 
 # 2) Firewall: dejar entrar HTTP (Apache de XAMPP) y MQTT en redes privadas y de dominio
 $reglas = @(
     @{ Nombre = 'hub-dot Apache (HTTP 80)';   Puerto = 80 },
-    @{ Nombre = 'hub-dot Mosquitto (MQTT 1883)'; Puerto = 1883 }
+    @{ Nombre = 'hub-dot Mosquitto (MQTT 1883)'; Puerto = 1883 },
+    @{ Nombre = 'hub-dot Mosquitto WebSocket (9001)'; Puerto = 9001 }
 )
 foreach ($r in $reglas) {
     if (-not (Get-NetFirewallRule -DisplayName $r.Nombre -ErrorAction SilentlyContinue)) {

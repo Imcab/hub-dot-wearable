@@ -59,4 +59,20 @@ menu "hub-dot WiFi"
         string "Contraseña del broker MQTT"
         default ""
 
+    config HUBDOT_PUBLISH_PERIOD_MS
+        int "Cada cuanto se publica el payload MQTT (ms)"
+        range 1000 60000
+        default 5000
+        help
+            5000 = lo que pide el reto ("cada pocos segundos"). 1000 hace que el dashboard se
+            sienta en tiempo real. No cambia lo que se guarda en MySQL (eso va aparte).
+
+    config HUBDOT_SEND_WHEN_NOT_WORN
+        bool "Modo prueba: mandar datos aunque la placa no este puesta"
+        default n
+        help
+            Apagado (normal): la placa solo manda datos mientras esta puesta (WearDetector).
+            Encendido: los manda siempre, para probar en la mesa. El topico de estado sigue
+            diciendo la verdad ("worn"). No usar en la demo con el paciente.
+
 endmenu

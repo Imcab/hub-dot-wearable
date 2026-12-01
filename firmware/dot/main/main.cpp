@@ -29,6 +29,7 @@
 #include "mqtt_pub.hpp"
 #include "tmp117.hpp"
 #include "vital_ranges.hpp"
+#include "tilt.hpp"
 #include "wear_detect.hpp"
 #include "wifi.hpp"
 
@@ -61,7 +62,8 @@ static constexpr bool PRINT_RAW = false; // true = imprime CSV "ms,x,y,z" para g
 static constexpr int NUM_SENSOR_TEMP = 1;   // TMP117
 static constexpr int NUM_SENSOR_MOTION = 2; // MPU6050
 
-static constexpr int64_t PUBLISH_PERIOD_MS = 5000; // payload MQTT "cada pocos segundos"
+static constexpr int64_t PUBLISH_PERIOD_MS = CONFIG_HUBDOT_PUBLISH_PERIOD_MS; // menuconfig, 5 s por defecto
+static constexpr int64_t IMU_PERIOD_MS = 200;      // inclinacion para el nivel del dashboard, 5 por segundo
 static constexpr size_t PAYLOAD_LEN = 256;
 
 // Lo que lleva el siguiente payload. Solo lo usa app_main (un solo hilo), no necesita mutex
@@ -71,11 +73,19 @@ static float s_temp_c = 0;
 static bool s_temp_valid = false;  // ya hay una lectura del TMP117
 static bool s_temp_stable = false; // AxillaryTemp: ya es temperatura corporal
 static WearDetector s_wear(WORN_ON_MS, WORN_OFF_MS); // arranca como no puesto
+// Modo prueba (menuconfig -> hub-dot WiFi): manda datos aunque no este puesta
+#ifdef CONFIG_HUBDOT_SEND_WHEN_NOT_WORN
+static constexpr bool SEND_WHEN_NOT_WORN = true;
+#else
+static constexpr bool SEND_WHEN_NOT_WORN = false;
+#endif
+static bool sending() { return SEND_WHEN_NOT_WORN || s_wear.worn(); }
 
 // ---------- Caidas: van primero, nada mas puede detenerlas ----------
 
 static MPU6050 s_mpu;
 static FallDetector s_detector(MPU6050::SAMPLE_RATE_HZ);
+static TiltEstimator s_tilt(MPU6050::SAMPLE_RATE_HZ);
 static bool s_mpu_started = false;
 static int s_mpu_errors = 0;
 static int64_t s_mpu_retry_ms = 0;
@@ -88,6 +98,7 @@ static void restart_mpu()
     s_mpu_started = false;
     s_mpu_errors = 0;
     s_detector.reset();
+    s_tilt.reset(); // la referencia se vuelve a tomar con muestras buenas
 }
 
 static void on_samples(const MPU6050::Sample *samples, int n)
@@ -102,6 +113,7 @@ static void on_samples(const MPU6050::Sample *samples, int n)
         const float g = sqrtf((float)s.x * s.x + (float)s.y * s.y + (float)s.z * s.z) / MPU6050::LSB_PER_G;
         if (g > s_peak_g) s_peak_g = g;
 
+        s_tilt.addSample(s.x / MPU6050::LSB_PER_G, s.y / MPU6050::LSB_PER_G, s.z / MPU6050::LSB_PER_G);
         const FallDetector::Event ev = s_detector.addSample(s.x / MPU6050::LSB_PER_G, s.y / MPU6050::LSB_PER_G,
                                                             s.z / MPU6050::LSB_PER_G);
         if (ev == FallDetector::Event::Impact) {
@@ -112,7 +124,7 @@ static void on_samples(const MPU6050::Sample *samples, int n)
             const FallDetector::Report rep = s_detector.report();
             char peak[16];
             fmt_centi(peak, sizeof(peak), rep.peak_g);
-            if (!s_wear.worn()) {
+            if (!sending()) {
                 // Nadie lo trae puesto: es la placa que se cayo o la aventaron, no una persona
                 ESP_LOGI(TAG, "Fall pattern ignored (peak %s g): the dot is not being worn", peak);
                 continue;
@@ -233,6 +245,12 @@ static void service_temp(i2c_master_bus_handle_t bus, int64_t now_ms)
         }
         mqtt_pub_set_worn(s_wear.worn());
         if (!s_wear.worn()) s_axillary.reset(); // al volver a ponerlo, la meseta empieza de cero
+        // La postura al ponerse la placa es "derecho" para el nivel del dashboard
+        if (s_wear.worn()) {
+            s_tilt.setReference();
+        } else {
+            s_tilt.clearReference();
+        }
     }
 
     s_axillary.add(c);
@@ -244,13 +262,13 @@ static void service_temp(i2c_master_bus_handle_t bus, int64_t now_ms)
     char temp[16];
     fmt_centi(temp, sizeof(temp), c);
     if (!PRINT_RAW) {
-        printf("Temp: %s C%s\n", temp, !s_wear.worn() ? "  (not worn, nothing sent)" : stable ? "" : "  (not stable yet)");
+        printf("Temp: %s C%s\n", temp, !sending() ? "  (not worn, nothing sent)" : stable ? "" : "  (not stable yet)");
     }
 
     // Hasta que la lectura se estabiliza es la piel calentandose, no la temperatura corporal.
     // Se lee cada 10 s pero a la base va una de cada 3 (cada 30 s)
     static int stable_count = 0;
-    stable_count = (s_wear.worn() && stable) ? stable_count + 1 : 0;
+    stable_count = (sending() && stable) ? stable_count + 1 : 0;
     if (stable_count % TEMP_UPLOAD_EVERY == 1) {
         db_upload_send("insertarTemperatura.php", false, "tempC=%s&numSensor=%d", temp, NUM_SENSOR_TEMP);
     }
@@ -292,6 +310,24 @@ static size_t build_payload(char *out, size_t len)
     return serializeJson(doc, out, len);
 }
 
+// Inclinacion respecto a la postura de cuando se puso la placa, para el nivel del dashboard.
+// Grados enteros: el nivel no necesita mas y asi no se formatean floats
+static void service_imu(int64_t now_ms)
+{
+    static int64_t next_ms = 0;
+    if (now_ms < next_ms) return;
+    next_ms = now_ms + IMU_PERIOD_MS;
+    if (!sending()) return;
+    // Sin referencia (modo prueba, o el MPU se reinicio): la postura actual, en cuanto el filtro este listo
+    if (!s_tilt.hasReference() && !s_tilt.setReference()) return;
+    float lado = 0, frente = 0;
+    if (!s_tilt.angles(&lado, &frente)) return;
+    char msg[48];
+    const int len = snprintf(msg, sizeof(msg), "{\"roll\":%ld,\"pitch\":%ld}", lroundf(lado), lroundf(frente));
+    // Sin broker (por ejemplo sin WiFi) va por el serial: tools/puente_usb.py la reenvia a MQTT
+    if (!mqtt_pub_publish_imu(msg, len)) printf("IMU %s\n", msg);
+}
+
 static void service_publish(int64_t now_ms)
 {
     static int64_t next_ms = 0;
@@ -299,7 +335,7 @@ static void service_publish(int64_t now_ms)
     next_ms = now_ms + PUBLISH_PERIOD_MS;
 
     // Quitado no se publica nada: el dashboard solo ve "worn":false en el topico de estado
-    if (!s_wear.worn()) {
+    if (!sending()) {
         s_peak_g = -1;
         return;
     }
@@ -340,6 +376,7 @@ extern "C" void app_main(void)
         service_motion(bus, now_ms);
         service_temp(bus, now_ms);
         service_publish(now_ms);
+        service_imu(now_ms);
         vTaskDelay(pdMS_TO_TICKS(LOOP_PERIOD_MS));
     }
 }

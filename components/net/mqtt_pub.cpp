@@ -26,6 +26,7 @@ static volatile bool s_connected = false;
 static char s_device_id[40] = "";
 static char s_data_topic[64] = "";
 static char s_status_topic[80] = "";
+static char s_imu_topic[64] = "";
 static char s_offline_msg[96] = "";
 static volatile bool s_worn = false; // lo decide main con WearDetector; arranca como no puesta
 
@@ -102,6 +103,7 @@ void mqtt_pub_start(const char *board)
 
     snprintf(s_data_topic, sizeof(s_data_topic), "reto2026/%s/data", CONFIG_HUBDOT_TEAM_ID);
     snprintf(s_status_topic, sizeof(s_status_topic), "reto2026/%s/status/%s", CONFIG_HUBDOT_TEAM_ID, board);
+    snprintf(s_imu_topic, sizeof(s_imu_topic), "reto2026/%s/imu", CONFIG_HUBDOT_TEAM_ID);
     snprintf(s_offline_msg, sizeof(s_offline_msg), "{\"device_id\":\"%s\",\"online\":false}", s_device_id);
 
     static char client_id[48];
@@ -141,4 +143,10 @@ bool mqtt_pub_publish(const char *payload, size_t len)
     if (s_client == nullptr || !s_connected) return false;
     // enqueue (no publish): solo copia el mensaje, la tarea de esp-mqtt lo manda
     return esp_mqtt_client_enqueue(s_client, s_data_topic, payload, (int)len, QOS, 0, true) >= 0;
+}
+
+bool mqtt_pub_publish_imu(const char *payload, size_t len)
+{
+    if (s_client == nullptr || !s_connected) return false;
+    return esp_mqtt_client_enqueue(s_client, s_imu_topic, payload, (int)len, 0, 0, true) >= 0;
 }

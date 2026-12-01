@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ebebeb">
+<title>Hub&amp;Dot</title>
+<link rel="icon" href="img/icono.png">
+<link rel="apple-touch-icon" href="img/icono.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="img/logo.png" alt="hub&amp;dot">
+      <span class="who" id="who">María López García · 81 años</span>
+    </div>
+
+    <nav class="top-center" aria-label="Secciones">
+      <div class="tabs" role="tablist">
+        <button class="tab on" role="tab" data-view="resumen"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Resumen</button>
+        <button class="tab" role="tab" data-view="signos"><svg viewBox="0 0 24 24"><path d="M2 13h4l2-5 4 10 3-7 2 2h5"/></svg>Signos</button>
+        <button class="tab" role="tab" data-view="enfoque"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Enfoque</button>
+        <button class="tab" role="tab" data-view="historial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
+      </div>
+    </nav>
+
+    <div class="top-right">
+      <div class="pill"><span class="dot" id="st-dot"></span><span id="st-text">Conectando…</span></div>
+      <span class="clock" id="clock"></span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ================= RESUMEN ================= -->
+    <section class="view on" id="v-resumen">
+      <div class="grid">
+        <div class="card pac">
+          <div class="info">
+            <div>
+              <h1 id="pac-name">María López García</h1>
+              <div class="meta" id="pac-meta">81 años · Monitoreo continuo</div>
+            </div>
+            <div class="recent">
+              <div class="sub">En los últimos 10 minutos</div>
+              <div class="rgrid">
+                <div><span>Oxigenación promedio</span><b data-r="spo2avg">—</b></div>
+                <div><span>Pulso promedio</span><b data-r="hravg">—</b></div>
+                <div><span>Pulso mínimo y máximo</span><b data-r="hrrange">—</b></div>
+                <div><span>Temperatura máxima</span><b data-r="tmax">—</b></div>
+              </div>
+            </div>
+            <div class="rows">
+              <div class="devrow">
+                <svg class="ico" viewBox="0 0 48 48"><rect x="14" y="14" width="20" height="20" rx="5"/><path d="M18 14l2-8h8l2 8M18 34l2 8h8l2-8M24 20v4l3 2"/></svg>
+                <div class="t">Hub en la muñeca<span data-dev="hub"><i class="dot sm"></i>—</span></div>
+              </div>
+              <div class="devrow">
+                <svg class="ico" viewBox="0 0 48 48"><circle cx="24" cy="24" r="10"/><circle cx="24" cy="24" r="3.5"/><path d="M24 6v4M24 38v4M6 24h4M38 24h4"/></svg>
+                <div class="t">Dot en la axila<span data-dev="dot"><i class="dot sm"></i>—</span></div>
+              </div>
+              <div><span class="tag"><i class="dot sm" id="last-dot"></i><span id="last">Sin lecturas todavía</span></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card vital g-spo">
+          <div><div class="label">Oxigenación</div>
+            <div class="big" style="margin-top:10px"><span data-v="spo2" data-dec="1">—</span><span class="u">%</span></div></div>
+          <div class="sub">Normal · de 95 a 100 %</div>
+          <div class="ringbox" id="spo-ring"></div>
+        </div>
+
+        <div class="card vital g-hr">
+          <div class="head"><div class="label">Frecuencia cardiaca</div>
+            <svg class="ico heart beat" data-heart viewBox="0 0 48 48"><path d="M24 40S8 30 8 18a8 8 0 0 1 16-2 8 8 0 0 1 16 2c0 12-16 22-16 22z"/></svg></div>
+          <div class="big"><span data-v="hr" data-dec="0">—</span><span class="u">lpm</span></div>
+          <svg class="ecg" viewBox="0 0 300 34" preserveAspectRatio="none"><path data-ecg d=""/></svg>
+        </div>
+
+        <div class="card vital g-tmp">
+          <div class="head"><div class="label">Temperatura axilar</div><span class="tag" data-tstate><i class="dot sm warn"></i>Estabilizando</span></div>
+          <div class="big"><span data-v="temp" data-dec="1">—</span><span class="u">°C</span></div>
+          <div><div class="bar tband"><i data-tbar></i></div><div class="scale"><span>30</span><span>32</span><span>34</span><span>36</span><span>38</span><span>40</span></div></div>
+        </div>
+
+        <div class="card vital g-mov">
+          <div class="head"><div class="label">Inclinación del cuerpo</div><span class="tag" data-fallstate><i class="dot sm"></i>Sin caídas</span></div>
+          <div class="level" data-att></div>
+          <div class="sub">Pico de aceleración <span data-peak>—</span> g</div>
+        </div>
+
+        <div class="card g-chart">
+          <div class="row-between">
+            <div class="seg" id="live-seg">
+              <button class="on" data-k="spo2">Oxigenación</button>
+              <button data-k="hr">Frecuencia</button>
+              <button data-k="temp">Temperatura</button>
+            </div>
+            <span class="sub">Últimos 10 minutos</span>
+          </div>
+          <div class="plot" id="live-plot"></div>
+        </div>
+
+        <div class="card g-alerts">
+          <div class="label">Alertas recientes</div>
+          <ul class="alist" id="alerts"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SIGNOS ================= -->
+    <section class="view" id="v-signos">
+      <div class="split">
+        <div class="dial">
+          <svg viewBox="0 0 400 400" id="dial-svg"></svg>
+          <div class="center">
+            <div class="label">Oxigenación</div>
+            <div class="big"><span data-v="spo2" data-dec="1">—</span><span class="u">%</span></div>
+            <div class="hr"><svg class="ico heart beat" data-heart viewBox="0 0 48 48"><path d="M24 40S8 30 8 18a8 8 0 0 1 16-2 8 8 0 0 1 16 2c0 12-16 22-16 22z"/></svg><span data-v="hr" data-dec="0">—</span> lpm</div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="trio">
+            <div><div class="label">Oxigenación</div><div class="mid"><span data-v="spo2" data-dec="1">—</span><span class="u">%</span></div><div class="sub" data-state="spo2"></div></div>
+            <div><div class="label">Frecuencia</div><div class="mid"><span data-v="hr" data-dec="0">—</span><span class="u">lpm</span></div><div class="sub" data-state="hr"></div></div>
+            <div><div class="label">Temperatura</div><div class="mid"><span data-v="temp" data-dec="1">—</span><span class="u">°C</span></div><div class="sub" data-state="temp"></div></div>
+          </div>
+          <div class="chartcard">
+            <div class="hd"><span>Últimos 10 minutos</span>
+              <span class="legend"><span><i style="background:var(--blue)"></i>oxigenación</span><span><i style="background:var(--coral)"></i>frecuencia</span><span><i style="background:var(--orange)"></i>temperatura</span></span></div>
+            <div class="stack3"><div id="s-c1"></div><div id="s-c2"></div><div id="s-c3"></div></div>
+          </div>
+          <div class="movline">
+            <div class="level" data-att></div>
+            <div class="bars">
+              <span class="k">Lado</span><div class="bar"><i data-rollbar></i></div><span class="v" data-roll>0°</span>
+              <span class="k">Frente</span><div class="bar"><i data-pitchbar></i></div><span class="v" data-pitch>0°</span>
+              <span class="k">Pico</span><div class="bar"><i data-peakbar></i></div><span class="v"><span data-peak>—</span> g</span>
+            </div>
+          </div>
+          <div class="devs">
+            <div class="card"><svg class="ico" viewBox="0 0 48 48"><rect x="14" y="14" width="20" height="20" rx="5"/><path d="M18 14l2-8h8l2 8M18 34l2 8h8l2-8M24 20v4l3 2"/></svg>
+              <div>Hub · muñeca<span data-dev="hub"><i class="dot sm"></i>—</span></div></div>
+            <div class="card"><svg class="ico" viewBox="0 0 48 48"><circle cx="24" cy="24" r="10"/><circle cx="24" cy="24" r="3.5"/><path d="M24 6v4M24 38v4M6 24h4M38 24h4"/></svg>
+              <div>Dot · axila<span data-dev="dot"><i class="dot sm"></i>—</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ENFOQUE ================= -->
+    <section class="view" id="v-enfoque">
+      <div class="focus">
+        <div>
+          <div class="focus-top"><span class="pages" id="pages"></span></div>
+          <div class="stage" id="stage">
+            <div class="slide">
+              <div>
+                <h2>Oxigenación de la sangre</h2>
+                <p class="lead">El hub la mide en la muñeca con luz roja e infrarroja. Lo normal es de 95 a 100 %.</p>
+                <div class="huge"><span data-v="spo2" data-dec="1">—</span><span class="u">%</span></div>
+                <div class="state" data-state="spo2"></div>
+              </div>
+              <div class="art" id="art-spo2"></div>
+            </div>
+            <div class="slide">
+              <div>
+                <h2>Frecuencia cardiaca</h2>
+                <p class="lead">Latidos por minuto, del mismo sensor de la muñeca. En reposo lo normal es de 60 a 100.</p>
+                <div class="huge"><span data-v="hr" data-dec="0">—</span><span class="u">lpm</span></div>
+                <div class="state" data-state="hr"></div>
+              </div>
+              <div class="art"><svg viewBox="0 0 300 270">
+                <path class="b beat" data-heart style="stroke:var(--coral);stroke-width:4" d="M150 220S50 160 50 90a50 50 0 0 1 100-12 50 50 0 0 1 100 12c0 70-100 130-100 130z"/>
+                <path data-ecg-big style="stroke:#f3b5ad;stroke-width:3;fill:none" d=""/></svg></div>
+            </div>
+            <div class="slide">
+              <div>
+                <h2>Temperatura axilar</h2>
+                <p class="lead">El dot la mide en la axila. Al ponérselo sube poco a poco; tras 5 minutos parejos se marca como estable.</p>
+                <div class="huge"><span data-v="temp" data-dec="1">—</span><span class="u">°C</span></div>
+                <div class="state" data-state="temp"></div>
+              </div>
+              <div class="art"><svg viewBox="0 0 300 300">
+                <path class="b" d="M130 40a20 20 0 0 1 40 0v150a42 42 0 1 1-40 0z"/>
+                <rect data-therm x="140" y="190" width="20" height="0" rx="10" fill="var(--orange)" style="transition: y 1.2s var(--ease), height 1.2s var(--ease)"/>
+                <circle cx="150" cy="226" r="28" fill="var(--orange)"/>
+                <path class="b" style="stroke-width:2.4" d="M196 50h22M196 87h14M196 125h22M196 162h14"/>
+                <text x="226" y="55" font-family="Noto Sans" font-size="15" fill="#a3a3a3">40</text>
+                <text x="226" y="130" font-family="Noto Sans" font-size="15" fill="#a3a3a3">35</text>
+              </svg></div>
+            </div>
+            <div class="slide">
+              <div>
+                <h2>Inclinación y caídas</h2>
+                <p class="lead">El dot siente hacia dónde se inclina el cuerpo y los golpes. Una caída es un golpe fuerte seguido de un cambio grande de postura.</p>
+                <div class="huge" style="font-size:clamp(54px,6vw,110px)"><span data-roll>0°</span> <span class="u">lado</span> <span data-pitch>0°</span> <span class="u">frente</span></div>
+                <div class="state" data-fallstate></div>
+              </div>
+              <div class="art"><div class="box level big" data-att></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="strip" id="strip">
+          <div class="card tap"><svg class="ico" style="stroke:var(--blue)" viewBox="0 0 48 48"><path d="M24 6c6 8 12 15 12 22a12 12 0 0 1-24 0c0-7 6-14 12-22z"/></svg><div><div class="sub">Oxigenación</div><div class="v"><span data-v="spo2" data-dec="1">—</span><span class="u">%</span></div></div></div>
+          <div class="card tap"><svg class="ico" style="stroke:var(--coral)" viewBox="0 0 48 48"><path d="M24 40S8 30 8 18a8 8 0 0 1 16-2 8 8 0 0 1 16 2c0 12-16 22-16 22z"/></svg><div><div class="sub">Frecuencia</div><div class="v"><span data-v="hr" data-dec="0">—</span><span class="u">lpm</span></div></div></div>
+          <div class="card tap"><svg class="ico" style="stroke:var(--orange)" viewBox="0 0 48 48"><path d="M20 8a4 4 0 0 1 8 0v20a8 8 0 1 1-8 0z"/><path d="M24 18v14"/></svg><div><div class="sub">Temperatura</div><div class="v"><span data-v="temp" data-dec="1">—</span><span class="u">°C</span></div></div></div>
+          <div class="card tap"><svg class="ico" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6" stroke-dasharray="2 3"/><circle cx="29" cy="21" r="4.5" fill="var(--blue)" stroke="none"/></svg><div><div class="sub">Inclinación</div><div class="v"><span data-roll>0°</span></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= HISTORIAL ================= -->
+    <section class="view" id="v-historial">
+      <div class="hist">
+        <div class="filters">
+          <select class="select" id="h-adulto" aria-label="Adulto mayor"></select>
+          <div class="chips" id="h-chips">
+            <button data-r="hoy">Hoy</button><button class="on" data-r="7">7 días</button><button data-r="30">30 días</button><button data-r="custom">Fechas</button>
+          </div>
+          <div class="dates" id="h-dates">
+            <input type="date" id="h-desde" aria-label="Desde"> a <input type="date" id="h-hasta" aria-label="Hasta">
+          </div>
+        </div>
+
+        <div class="ficha">
+          <div class="card">
+            <h2 id="h-nombre">—</h2>
+            <dl class="kv">
+              <dt>Edad</dt><dd id="h-edad">—</dd>
+              <dt>Nacimiento</dt><dd id="h-nac">—</dd>
+              <dt>Placas</dt><dd id="h-placas">—</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <div class="label">Cuidadores</div>
+            <div class="people" id="h-cuid"></div>
+          </div>
+        </div>
+
+        <div class="kpis" id="h-kpis"></div>
+
+        <div class="charts3">
+          <div class="card"><div class="row-between"><div class="label">Oxigenación</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-spo2"></div></div>
+          <div class="card"><div class="row-between"><div class="label">Frecuencia cardiaca</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-bpm"></div></div>
+          <div class="card"><div class="row-between"><div class="label">Temperatura axilar</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-temp"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="label">Caídas</div>
+          <div class="falls" id="h-falls"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between"><div class="label">Todas las lecturas <span class="sub" id="h-count" style="display:inline"></span></div><span class="sub"><span class="out">▲</span> fuera de rango</span></div>
+          <div class="tablewrap"><table>
+            <thead><tr><th>Fecha</th><th>Hora</th><th class="n">SpO2 (%)</th><th class="n">Pulso (lpm)</th><th class="n">Temp. (°C)</th></tr></thead>
+            <tbody id="h-rows"></tbody>
+          </table></div>
+          <button class="more" id="h-more" hidden>Mostrar más</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="veil" id="veil">
+  <div class="dialog" role="alertdialog" aria-labelledby="dlg-t">
+    <div class="body">
+      <svg class="ico" viewBox="0 0 48 48"><path d="M24 7l19 33H5z"/><path d="M24 19v10M24 34v1"/></svg>
+      <h2 id="dlg-t">Se detectó una caída</h2>
+      <p id="dlg-p"></p>
+    </div>
+    <div class="actions"><button data-a="close">Cerrar</button><button data-a="ok">Marcar como atendida</button></div>
+  </div>
+</div>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="vendor/mqtt.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

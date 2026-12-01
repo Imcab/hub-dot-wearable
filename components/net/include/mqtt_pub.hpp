@@ -11,6 +11,8 @@
 // Publica el payload JSON de cada placa en el broker MQTT del reto.
 //
 //   Datos:  reto2026/<equipo>/data            QoS 1, sin retain
+//   Nivel:  reto2026/<equipo>/imu             {"roll":grados,"pitch":grados}, QoS 0, sin retain,
+//           ~5 veces por segundo (solo el dot, para el nivel del dashboard)
 //   Estado: reto2026/<equipo>/status/<placa>  {"device_id":..,"online":true,"worn":true|false}, retain.
 //           worn = la placa esta puesta (WearDetector). Mientras worn es false, main no
 //           publica datos: el dashboard solo ve este estado.
@@ -38,5 +40,8 @@ void mqtt_pub_set_worn(bool worn);
 // Encola el payload en el topico de datos con QoS 1. Si no hay conexion con el broker se
 // descarta (ya viene otra lectura) y regresa false
 bool mqtt_pub_publish(const char *payload, size_t len);
+
+// Publica la inclinacion en el topico imu con QoS 0: si se pierde una, en 200 ms llega otra
+bool mqtt_pub_publish_imu(const char *payload, size_t len);
 
 #endif

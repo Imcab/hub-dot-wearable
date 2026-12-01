@@ -47,7 +47,7 @@ static constexpr bool PRINT_RAW = false; // true = imprime CSV "red,ir" (para el
 static constexpr int NUM_SENSOR_OXI = 1; // MAX30102
 // El SpO2 se calcula cada segundo; una fila cada 15 s es suficiente para la base de datos
 static constexpr int64_t UPLOAD_PERIOD_US = 15LL * 1000 * 1000;
-static constexpr int64_t PUBLISH_PERIOD_US = 5LL * 1000 * 1000; // payload MQTT "cada pocos segundos"
+static constexpr int64_t PUBLISH_PERIOD_US = CONFIG_HUBDOT_PUBLISH_PERIOD_MS * 1000LL; // menuconfig, 5 s por defecto
 static constexpr size_t PAYLOAD_LEN = 256;
 
 // Puesto = el MAX30102 recibe la luz IR reflejada por la piel (PulseOximeter::FINGER_IR_MIN).
@@ -97,6 +97,13 @@ static void start_sensor(MAX30102 &sensor, i2c_master_bus_handle_t bus, const MA
         vTaskDelay(pdMS_TO_TICKS(RETRY_DELAY_MS));
     }
 }
+
+// Modo prueba (menuconfig -> hub-dot WiFi): manda datos aunque no este puesta
+#ifdef CONFIG_HUBDOT_SEND_WHEN_NOT_WORN
+static constexpr bool SEND_WHEN_NOT_WORN = true;
+#else
+static constexpr bool SEND_WHEN_NOT_WORN = false;
+#endif
 
 extern "C" void app_main(void)
 {
@@ -195,7 +202,7 @@ extern "C" void app_main(void)
             // Solo puesto y con un SpO2 valido. El pulso va en la misma fila (LecturaOxi.bpm);
             // si todavia no es confiable va vacio y se guarda NULL. La temperatura del MAX30102 es
             // la del chip, no la del paciente
-            if (wear.worn() && r.finger && r.spo2_valid && now_us - last_upload_us >= UPLOAD_PERIOD_US) {
+            if ((SEND_WHEN_NOT_WORN || wear.worn()) && r.finger && r.spo2_valid && now_us - last_upload_us >= UPLOAD_PERIOD_US) {
                 char bpm[8] = "";
                 if (r.hr_valid) snprintf(bpm, sizeof(bpm), "%d", (int)lroundf(r.bpm));
                 if (db_upload_send("insertarOximetria.php", false, "spo2=%d&bpm=%s&numSensor=%d",
@@ -205,7 +212,7 @@ extern "C" void app_main(void)
             }
 
             // Quitado no se publica nada: el dashboard solo ve "worn":false en el topico de estado
-            if (wear.worn() && now_us - last_publish_us >= PUBLISH_PERIOD_US) {
+            if ((SEND_WHEN_NOT_WORN || wear.worn()) && now_us - last_publish_us >= PUBLISH_PERIOD_US) {
                 last_publish_us = now_us;
                 char payload[PAYLOAD_LEN];
                 const size_t len = build_payload(r, payload, sizeof(payload));
@@ -221,7 +228,7 @@ extern "C" void app_main(void)
                 if (sensor.readTemperature(&die_c) == ESP_OK) fmt_centi(temp, sizeof(temp), die_c);
                 if (r.hr_valid) snprintf(hr, sizeof(hr), "%d", (int)(r.bpm + 0.5f));
                 if (r.spo2_valid) snprintf(sp, sizeof(sp), "%d", (int)(r.spo2 + 0.5f));
-                const char *note = !wear.worn() ? "  (not worn, nothing sent)"
+                const char *note = !(SEND_WHEN_NOT_WORN || wear.worn()) ? "  (not worn, nothing sent)"
                                  : !r.finger ? "  (no finger)"
                                  : (r.hr_valid && r.spo2_valid) ? "" : "  (measuring...)";
                 printf("IR: %6lu | RED: %6lu | Temp: %s C | HR: %s bpm | SpO2: %s %%%s\n",
