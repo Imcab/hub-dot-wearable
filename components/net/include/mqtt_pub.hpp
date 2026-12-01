@@ -11,9 +11,11 @@
 // Publica el payload JSON de cada placa en el broker MQTT del reto.
 //
 //   Datos:  reto2026/<equipo>/data            QoS 1, sin retain
-//   Estado: reto2026/<equipo>/status/<placa>  {"device_id":..,"online":true|false}, retain.
-//           "online":false lo publica el broker solo (Last Will) si la placa se apaga o
-//           pierde el WiFi sin despedirse
+//   Estado: reto2026/<equipo>/status/<placa>  {"device_id":..,"online":true,"worn":true|false}, retain.
+//           worn = la placa esta puesta (WearDetector). Mientras worn es false, main no
+//           publica datos: el dashboard solo ve este estado.
+//           {"device_id":..,"online":false} lo publica el broker solo (Last Will) si la placa
+//           se apaga o pierde el WiFi sin despedirse
 //
 // <equipo> y el broker se configuran en `idf.py menuconfig` -> hub-dot WiFi. Como
 // db_upload, nunca bloquea: la conexion y los reintentos corren en la tarea de esp-mqtt.
@@ -29,6 +31,9 @@ const char *mqtt_device_id();
 // millis()/1000 del sketch base). mqtt_time_synced() dice cual de los dos es
 uint32_t mqtt_timestamp();
 bool mqtt_time_synced();
+
+// Avisa si la placa esta puesta. Publica el estado (retenido) solo cuando cambia
+void mqtt_pub_set_worn(bool worn);
 
 // Encola el payload en el topico de datos con QoS 1. Si no hay conexion con el broker se
 // descarta (ya viene otra lectura) y regresa false

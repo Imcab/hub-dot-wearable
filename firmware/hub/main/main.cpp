@@ -4,8 +4,10 @@
 //
 // HUB: placa de la muñeca. Cada 100 ms:
 //   MAX30102 (LEDs rojo + IR) -> PulseOximeter -> BPM y SpO2
-// Una vez por segundo imprime el resultado. Cada 15 s sube el SpO2 valido a insertarOximetria.php,
+// Una vez por segundo imprime el resultado. Cada 15 s sube el SpO2 valido y el pulso a insertarOximetria.php,
 // y cada 5 s publica el payload JSON (spo2, hr, alarma) por MQTT en reto2026/<equipo>/data.
+// Todo eso solo mientras el reloj esta puesto (WearDetector con la luz IR reflejada por la
+// piel): quitado no manda nada, y el topico de estado dice "worn":false.
 
 #include <math.h>
 #include <stdio.h>
@@ -23,6 +25,7 @@
 #include "mqtt_pub.hpp"
 #include "pulse_ox.hpp"
 #include "vital_ranges.hpp"
+#include "wear_detect.hpp"
 #include "wifi.hpp"
 
 static const char *TAG = "main";
@@ -46,6 +49,12 @@ static constexpr int NUM_SENSOR_OXI = 1; // MAX30102
 static constexpr int64_t UPLOAD_PERIOD_US = 15LL * 1000 * 1000;
 static constexpr int64_t PUBLISH_PERIOD_US = 5LL * 1000 * 1000; // payload MQTT "cada pocos segundos"
 static constexpr size_t PAYLOAD_LEN = 256;
+
+// Puesto = el MAX30102 recibe la luz IR reflejada por la piel (PulseOximeter::FINGER_IR_MIN).
+// Al aire o sobre la mesa casi no regresa luz. 3 s seguidos para darlo por puesto y 5 s para
+// darlo por quitado: mover la correa un momento no corta los datos
+static constexpr uint32_t WORN_ON_MS = 3000;
+static constexpr uint32_t WORN_OFF_MS = 5000;
 
 // Arma el payload del esquema de datos (README -> Esquema de datos). Lo que todavia no es
 // valido (sin dedo, o midiendo) va como null, no como 0: un 0 se graficaria como lectura real
@@ -127,6 +136,7 @@ extern "C" void app_main(void)
     start_sensor(sensor, bus, cfg);
 
     static PulseOximeter ox(EFFECTIVE_SPS);
+    static WearDetector wear(WORN_ON_MS, WORN_OFF_MS);
 
     MAX30102::Sample samples[MAX30102_FIFO_DEPTH];
     int consecutive_errors = 0;
@@ -172,17 +182,30 @@ extern "C" void app_main(void)
             samples_since_report = 0;
             ir_sum = red_sum = 0;
 
-            // Solo un SpO2 valido con el dedo puesto. LecturaOxi no tiene columna para el pulso,
-            // y la temperatura del MAX30102 es la del chip, no la del paciente
             const int64_t now_us = esp_timer_get_time();
-            if (r.finger && r.spo2_valid && now_us - last_upload_us >= UPLOAD_PERIOD_US) {
-                if (db_upload_send("insertarOximetria.php", false, "spo2=%d&numSensor=%d",
-                                   (int)(r.spo2 + 0.5f), NUM_SENSOR_OXI)) {
+            if (wear.update(r.finger, now_us / 1000)) {
+                if (wear.worn()) {
+                    ESP_LOGI(TAG, "Watch is on: sending data");
+                } else {
+                    ESP_LOGI(TAG, "Watch is off: nothing is sent to the database or MQTT");
+                }
+                mqtt_pub_set_worn(wear.worn());
+            }
+
+            // Solo puesto y con un SpO2 valido. El pulso va en la misma fila (LecturaOxi.bpm);
+            // si todavia no es confiable va vacio y se guarda NULL. La temperatura del MAX30102 es
+            // la del chip, no la del paciente
+            if (wear.worn() && r.finger && r.spo2_valid && now_us - last_upload_us >= UPLOAD_PERIOD_US) {
+                char bpm[8] = "";
+                if (r.hr_valid) snprintf(bpm, sizeof(bpm), "%d", (int)lroundf(r.bpm));
+                if (db_upload_send("insertarOximetria.php", false, "spo2=%d&bpm=%s&numSensor=%d",
+                                   (int)(r.spo2 + 0.5f), bpm, NUM_SENSOR_OXI)) {
                     last_upload_us = now_us;
                 }
             }
 
-            if (now_us - last_publish_us >= PUBLISH_PERIOD_US) {
+            // Quitado no se publica nada: el dashboard solo ve "worn":false en el topico de estado
+            if (wear.worn() && now_us - last_publish_us >= PUBLISH_PERIOD_US) {
                 last_publish_us = now_us;
                 char payload[PAYLOAD_LEN];
                 const size_t len = build_payload(r, payload, sizeof(payload));
@@ -198,7 +221,8 @@ extern "C" void app_main(void)
                 if (sensor.readTemperature(&die_c) == ESP_OK) fmt_centi(temp, sizeof(temp), die_c);
                 if (r.hr_valid) snprintf(hr, sizeof(hr), "%d", (int)(r.bpm + 0.5f));
                 if (r.spo2_valid) snprintf(sp, sizeof(sp), "%d", (int)(r.spo2 + 0.5f));
-                const char *note = !r.finger ? "  (no finger)"
+                const char *note = !wear.worn() ? "  (not worn, nothing sent)"
+                                 : !r.finger ? "  (no finger)"
                                  : (r.hr_valid && r.spo2_valid) ? "" : "  (measuring...)";
                 printf("IR: %6lu | RED: %6lu | Temp: %s C | HR: %s bpm | SpO2: %s %%%s\n",
                        ir, red, temp, hr, sp, note);

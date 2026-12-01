@@ -26,8 +26,19 @@ static volatile bool s_connected = false;
 static char s_device_id[40] = "";
 static char s_data_topic[64] = "";
 static char s_status_topic[80] = "";
-static char s_online_msg[96] = "";
 static char s_offline_msg[96] = "";
+static volatile bool s_worn = false; // lo decide main con WearDetector; arranca como no puesta
+
+// Estado retenido {"device_id":..,"online":true,"worn":true|false}. Se publica al conectar y
+// cada vez que cambia worn, para que el dashboard sepa si la placa esta encendida pero sin usar
+static void publish_status()
+{
+    if (s_client == nullptr || !s_connected) return;
+    char msg[112];
+    const int len = snprintf(msg, sizeof(msg), "{\"device_id\":\"%s\",\"online\":true,\"worn\":%s}", s_device_id,
+                             s_worn ? "true" : "false");
+    esp_mqtt_client_enqueue(s_client, s_status_topic, msg, len, QOS, 1, true);
+}
 
 static void on_event(void *, esp_event_base_t, int32_t id, void *data)
 {
@@ -38,7 +49,7 @@ static void on_event(void *, esp_event_base_t, int32_t id, void *data)
         ESP_LOGI(TAG, "Connected to the broker %s as %s, publishing to %s", CONFIG_HUBDOT_MQTT_BROKER_URI,
                  s_device_id, s_data_topic);
         // Reemplaza el "online":false que haya dejado el Last Will de la conexion anterior
-        esp_mqtt_client_enqueue(s_client, s_status_topic, s_online_msg, 0, QOS, 1, true);
+        publish_status();
         break;
     case MQTT_EVENT_DISCONNECTED:
         if (s_connected) ESP_LOGW(TAG, "Disconnected from the broker, reconnecting...");
@@ -91,7 +102,6 @@ void mqtt_pub_start(const char *board)
 
     snprintf(s_data_topic, sizeof(s_data_topic), "reto2026/%s/data", CONFIG_HUBDOT_TEAM_ID);
     snprintf(s_status_topic, sizeof(s_status_topic), "reto2026/%s/status/%s", CONFIG_HUBDOT_TEAM_ID, board);
-    snprintf(s_online_msg, sizeof(s_online_msg), "{\"device_id\":\"%s\",\"online\":true}", s_device_id);
     snprintf(s_offline_msg, sizeof(s_offline_msg), "{\"device_id\":\"%s\",\"online\":false}", s_device_id);
 
     static char client_id[48];
@@ -117,6 +127,13 @@ void mqtt_pub_start(const char *board)
     }
     esp_mqtt_client_register_event(s_client, MQTT_EVENT_ANY, on_event, nullptr);
     esp_mqtt_client_start(s_client);
+}
+
+void mqtt_pub_set_worn(bool worn)
+{
+    if (worn == s_worn) return;
+    s_worn = worn;
+    publish_status();
 }
 
 bool mqtt_pub_publish(const char *payload, size_t len)

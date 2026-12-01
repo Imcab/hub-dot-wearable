@@ -25,21 +25,25 @@ DOT (axila)                                                   ├─→ net → 
 
 | Carpeta | Qué hay |
 | --- | --- |
-| `firmware/hub/main/main.cpp` | Programa de la muñeca: lee el MAX30102 y sube el SpO2 cada 15 s |
+| `firmware/hub/main/main.cpp` | Programa de la muñeca: lee el MAX30102 y sube el SpO2 y el pulso cada 15 s |
 | `firmware/dot/main/main.cpp` | Programa de la axila: detecta caídas y sube la temperatura cuando es estable |
 | `components/sensors/` | Drivers: `max30102`, `mpu6050`, `tmp117`. Solo hablan con el chip y entregan números crudos |
-| `components/algorithms/` | `pulse_ox` (pulso y SpO2), `fall_detect` (caídas), `axillary_temp` (temperatura confiable) |
+| `components/algorithms/` | `pulse_ox` (pulso y SpO2), `fall_detect` (caídas), `axillary_temp` (temperatura confiable), `wear_detect` (¿la traen puesta?) |
 | `components/net/` | `wifi` (conexión), `db_upload` (manda las lecturas a los PHP en segundo plano), `mqtt_pub` (publica el payload JSON) y `vital_ranges.hpp` (rangos normales) |
-| `database/esquema.sql` | Esquema de la base de datos `ProyectoIoT` (MySQL de XAMPP), con las placas ya registradas |
+| `database/esquema.sql` | Esquema de la base de datos `ProyectoIoT` (MySQL de XAMPP) en 3FN, con las placas ya registradas |
+| `database/php/` | Scripts que llaman las placas (`insertarOximetria.php`, `insertarTemperatura.php`, `registrarCaida.php`) y el programa de consulta de históricos (`historico.php`). Se copian a `C:\xampp\htdocs\proyecto` |
+| `database/consultas.sql` | Consultas del reporte (cuidadores, historial, fuera de rango, caídas...) |
+| `database/datos_demo.sql` | Opcional: 3 días de lecturas de ejemplo para probar `historico.php` |
+| `docs/base_de_datos.md` | Diagrama E-R, modelo relacional, normalización y cómo sacar el diagrama de phpMyAdmin |
 | `datasheets/` | Hojas de datos de los sensores |
 
 ### Configuración
 
-El WiFi, la URL del servidor y el broker MQTT se configuran con `idf.py menuconfig` → *hub-dot WiFi*. Al arrancar, cada placa imprime su `numSerie` (su MAC), que es el que hay que registrar en la tabla `Dispositivo`; cada chip va en `Sensor` con el `numSensor` que usa el firmware (`NUM_SENSOR_*` en cada `main.cpp`).
+El WiFi, la URL del servidor y el broker MQTT se configuran con `idf.py menuconfig` → *hub-dot WiFi*. Al arrancar, cada placa imprime su `numSerie` (su MAC), que es el que hay que registrar en la tabla `Dispositivo`; cada chip va en `Sensor` con el `numSensor` que usa el firmware (`NUM_SENSOR_*` en cada `main.cpp`). Las lecturas no tienen id propio: su llave es `(numSerie, numSensor, fecha, hora)`.
 
 ## Esquema de datos (payload JSON)
 
-Cada placa publica un JSON plano, cada 5 s, en el tópico `reto2026/<equipo>/data` con **QoS 1**. El dot además lo publica en el momento en que detecta una caída. Los dos comparten el tópico y se distinguen por `device_id`. El JSON se arma con ArduinoJson 7 en `build_payload()` de cada `main.cpp`, y se imprime en el monitor serial antes de publicarse.
+Mientras la placa está puesta, publica un JSON plano cada 5 s en el tópico `reto2026/<equipo>/data` con **QoS 1** (ver *Detección de uso*: quitada no publica nada). El dot además lo publica en el momento en que detecta una caída. Los dos comparten el tópico y se distinguen por `device_id`. El JSON se arma con ArduinoJson 7 en `build_payload()` de cada `main.cpp`, y se imprime en el monitor serial antes de publicarse.
 
 Un valor que todavía no es válido (sin dedo, o la temperatura sin estabilizar) va como `null`, nunca como `0`, para que no se grafique como lectura real.
 
@@ -61,14 +65,31 @@ Un valor que todavía no es válido (sin dedo, o la temperatura sin estabilizar)
 | Oximetría | hub | `spo2` | % | decimal (1) | 95 – 100 |
 | Frecuencia cardiaca | hub | `hr` | lpm | entero | 60 – 100 |
 | Dedo en el sensor | hub | `finger` | — | booleano | `true` |
-| Temperatura axilar (cruda, cada 30 s) | dot | `temp_c` | °C | decimal (1) | 35.5 – 37.5 * |
+| Temperatura axilar (cruda, cada 10 s) | dot | `temp_c` | °C | decimal (1) | 35.5 – 37.5 * |
 | Temperatura estable | dot | `temp_stable` | — | booleano | `true` ** |
 | Pico de aceleración (últimos 5 s) | dot | `peak_g` | g | decimal (2) | 0 – 2.5 |
 | Caída | dot | `fall` | — | booleano | `false` |
 
 \* La axila marca unos 0.5 °C menos que la temperatura oral (36.1 – 37.2), por eso el rango baja.
 
-\*\* `temp_c` se manda desde la primera lectura del TMP117 (solo es `null` antes de esa lectura). `temp_stable` pasa a `true` cuando las últimas 10 lecturas (5 min) varían menos de 0.2 °C y están entre 34 y 42 °C; hasta entonces es la piel calentándose. Las alarmas `temp_low`/`temp_high` y la fila en `LecturaTemp` solo se generan con `temp_stable` en `true`.
+\*\* `temp_c` se manda desde la primera lectura del TMP117 (solo es `null` antes de esa lectura). `temp_stable` pasa a `true` cuando las últimas 30 lecturas (5 min) varían menos de 0.2 °C y están entre 34 y 42 °C; hasta entonces es la piel calentándose. Las alarmas `temp_low`/`temp_high` y la fila en `LecturaTemp` (una cada 30 s) solo se generan con `temp_stable` en `true`.
+
+### Detección de uso (sin botón de encendido)
+
+Ninguna placa manda datos mientras no la traen puesta: ni a MySQL, ni al tópico de datos. Cada una lo decide con un sensor que ya tiene (`components/algorithms/wear_detect`):
+
+| Placa | Se considera puesta cuando… | Se considera quitada cuando… |
+| --- | --- | --- |
+| hub | el MAX30102 recibe la luz infrarroja reflejada por la piel (IR ≥ 15000) durante **3 s** seguidos | deja de recibirla durante **5 s** seguidos |
+| dot | el TMP117 marca **≥ 32 °C** (piel) en 2 lecturas seguidas (10 s) | marca **< 31 °C** en 3 lecturas seguidas (20 s) |
+
+- **Por qué esperar unos segundos.** Mover la correa o abrir el brazo un momento no corta los datos.
+- **Por qué dos umbrales en el dot.** Así no parpadea cuando la temperatura queda justo en el límite.
+- **Al encender, la placa arranca como "no puesta"** hasta que su sensor lo confirme.
+- **Caídas con el dot quitado.** El patrón se ignora: es la placa cayéndose de la mesa, no la persona. En el monitor serial aparece `Fall pattern ignored`.
+- **Limitación.** En un lugar a más de ~32 °C, el dot no puede distinguir por temperatura si lo traen puesto.
+
+El dashboard sabe si una placa está encendida pero sin usar por el campo `worn` del tópico de estado (ver abajo).
 
 ### Ejemplos
 
@@ -82,12 +103,12 @@ Un valor que todavía no es válido (sin dedo, o la temperatura sin estabilizar)
 
 | Tópico | Contenido | QoS | Retain |
 | --- | --- | --- | --- |
-| `reto2026/<equipo>/data` | El payload de arriba | 1 | no |
-| `reto2026/<equipo>/status/<placa>` | `{"device_id":"eq01-dot","online":true}` al conectar; `"online":false` lo publica el broker (Last Will) si la placa se apaga o pierde el WiFi | 1 | sí |
+| `reto2026/<equipo>/data` | El payload de arriba, solo mientras la placa está puesta | 1 | no |
+| `reto2026/<equipo>/status/<placa>` | `{"device_id":"eq01-dot","online":true,"worn":true}` al conectar y cada vez que se la ponen o se la quitan (`"worn":false` = encendida pero sin usar). `{"device_id":"eq01-dot","online":false}` lo publica el broker (Last Will) si la placa se apaga o pierde el WiFi | 1 | sí |
 
 **¿Por qué QoS 1?** Garantiza que el broker recibe cada mensaje al menos una vez: si el WiFi parpadea después de mandarlo, el ESP32 lo reenvía hasta recibir el PUBACK. Para un adulto mayor no queremos perder una caída ni una lectura fuera de rango. QoS 0 sí podría perderlas, y QoS 2 agrega un saludo de 4 pasos que no hace falta, porque un duplicado se detecta por `device_id` + `ts`. Si la placa no está conectada al broker cuando toca publicar, ese payload se descarta (ya viene otro en 5 s); las caídas, además, se guardan en MySQL por HTTP con reintentos de hasta 10 min.
 
-El broker, el usuario y el equipo se configuran en `idf.py menuconfig` → *hub-dot WiFi*.
+El broker, el usuario y el equipo se configuran en `idf.py menuconfig` → *hub-dot WiFi*. Por defecto apuntan a Mosquitto en la laptop servidor (`mqtt://192.168.1.71:1883`, sin usuario). Para que las placas lleguen a Apache y a Mosquitto, en esa laptop hay que correr una vez, como administrador, `database/configurar_laptop.ps1` (abre el listener de Mosquitto y los puertos 80 y 1883 en el firewall).
 
 ## Autores
 

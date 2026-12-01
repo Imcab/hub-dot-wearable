@@ -33,7 +33,7 @@ menu "hub-dot WiFi"
 
     config HUBDOT_DB_URL
         string "URL de la carpeta con los scripts PHP"
-        default "http://10.48.69.181/proyecto"
+        default "http://192.168.1.71/proyecto"
         help
             Sin diagonal al final. Usa la IP de tu laptop (ipconfig en Windows); la placa y la
             laptop deben estar en la misma red. Dejalo vacio para no subir nada.
@@ -46,9 +46,10 @@ menu "hub-dot WiFi"
 
     config HUBDOT_MQTT_BROKER_URI
         string "URI del broker MQTT"
-        default ""
+        default "mqtt://192.168.1.71:1883"
         help
-            Por ejemplo mqtt://192.168.1.10:1883. Dejalo vacio para no usar MQTT.
+            Mosquitto corriendo en la laptop servidor (la misma IP que la URL de la base de datos).
+            Dejalo vacio para no usar MQTT.
 
     config HUBDOT_MQTT_USERNAME
         string "Usuario del broker MQTT"

@@ -10,7 +10,8 @@
 // cuenta despues de una meseta a temperatura corporal
 class AxillaryTemp {
 public:
-    static constexpr int WINDOW = 10;                // lecturas, 5 minutos a una cada 30 s
+    static constexpr int PERIOD_S = 10;              // una lectura cada 10 s (TEMP_PERIOD_MS del dot)
+    static constexpr int WINDOW = 5 * 60 / PERIOD_S; // 30 lecturas = 5 minutos
     static constexpr float MAX_SPREAD_C = 0.2f;      // variacion maxima dentro de la ventana
     static constexpr float MIN_BODY_C = 34.0f;
     static constexpr float MAX_BODY_C = 42.0f;

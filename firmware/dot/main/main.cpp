@@ -4,9 +4,12 @@
 //
 // DOT: placa de la axila. Cada 100 ms:
 //   MPU6050 (acelerometro) -> FallDetector -> si hay caida: registrarCaida.php
-//   TMP117 (cada 30 s)     -> AxillaryTemp -> si ya es estable: insertarTemperatura.php
+//   TMP117 (cada 10 s)     -> WearDetector: ¿esta puesto? (temperatura de piel)
+//                          -> AxillaryTemp -> si ya es estable: insertarTemperatura.php (cada 30 s)
 //   Cada 5 s (y en cuanto hay una caida): payload JSON por MQTT en reto2026/<equipo>/data
 // Las caidas van primero: nada de lo demas (temperatura, red) puede detener su lectura.
+// Si el dot no esta puesto no se manda nada: ni temperatura, ni caidas (seria la placa cayendose
+// de la mesa, no el paciente), ni MQTT. El topico de estado dice "worn":false.
 
 #include <math.h>
 #include <stdio.h>
@@ -26,6 +29,7 @@
 #include "mqtt_pub.hpp"
 #include "tmp117.hpp"
 #include "vital_ranges.hpp"
+#include "wear_detect.hpp"
 #include "wifi.hpp"
 
 static const char *TAG = "main";
@@ -39,7 +43,17 @@ static constexpr int LOOP_PERIOD_MS = 100;       // el FIFO del MPU aguanta 1.7 
 static constexpr int SENSOR_RETRY_MS = 1000;     // espera entre intentos de arrancar un sensor que no responde
 static constexpr int MAX_CONSECUTIVE_ERRORS = 10;
 static constexpr int MOTION_SILENCE_MS = 1000;   // sin muestras por este tiempo -> reiniciar el MPU6050
-static constexpr int TEMP_PERIOD_MS = 30000;
+static constexpr int TEMP_PERIOD_MS = AxillaryTemp::PERIOD_S * 1000; // 10 s: rapido para notar que se lo quitaron
+static constexpr int TEMP_UPLOAD_EVERY = 3;      // a LecturaTemp una de cada 3 lecturas: cada 30 s
+
+// Puesto = el TMP117 toca piel. La axila esta a ~35 C y el cuarto muy por debajo de 32 C.
+// Dos umbrales para que no parpadee en el limite: sube de 32 C -> puesto; baja de 31 C ->
+// quitado (abrir el brazo enfria la axila, pero no tanto). 2 lecturas seguidas (10 s) para
+// darlo por puesto y 3 (20 s) para darlo por quitado
+static constexpr float SKIN_ON_C = 32.0f;
+static constexpr float SKIN_OFF_C = 31.0f;
+static constexpr uint32_t WORN_ON_MS = 10000;
+static constexpr uint32_t WORN_OFF_MS = 20000;
 static constexpr int READ_CHUNK = 32;
 static constexpr bool PRINT_RAW = false; // true = imprime CSV "ms,x,y,z" para grabar movimientos, 2048 cuentas por g
 
@@ -56,6 +70,7 @@ static bool s_fall = false;        // hubo una caida desde el ultimo payload
 static float s_temp_c = 0;
 static bool s_temp_valid = false;  // ya hay una lectura del TMP117
 static bool s_temp_stable = false; // AxillaryTemp: ya es temperatura corporal
+static WearDetector s_wear(WORN_ON_MS, WORN_OFF_MS); // arranca como no puesto
 
 // ---------- Caidas: van primero, nada mas puede detenerlas ----------
 
@@ -97,6 +112,11 @@ static void on_samples(const MPU6050::Sample *samples, int n)
             const FallDetector::Report rep = s_detector.report();
             char peak[16];
             fmt_centi(peak, sizeof(peak), rep.peak_g);
+            if (!s_wear.worn()) {
+                // Nadie lo trae puesto: es la placa que se cayo o la aventaron, no una persona
+                ESP_LOGI(TAG, "Fall pattern ignored (peak %s g): the dot is not being worn", peak);
+                continue;
+            }
             ESP_LOGW(TAG, "FALL: peak %s g, posture changed %d degrees", peak, (int)lroundf(rep.angle_deg));
             s_fall = true;
             if (rep.peak_g > s_peak_g) s_peak_g = rep.peak_g;
@@ -202,6 +222,19 @@ static void service_temp(i2c_master_bus_handle_t bus, int64_t now_ms)
         return;
     }
 
+    // ¿Puesto? Con histeresis: el umbral depende del estado actual. Si el TMP117 deja de
+    // responder el estado se queda como estaba (las caidas siguen contando si estaba puesto)
+    const bool skin = c >= (s_wear.worn() ? SKIN_OFF_C : SKIN_ON_C);
+    if (s_wear.update(skin, now_ms)) {
+        if (s_wear.worn()) {
+            ESP_LOGI(TAG, "Dot is on: sending data");
+        } else {
+            ESP_LOGI(TAG, "Dot is off: nothing is sent to the database or MQTT");
+        }
+        mqtt_pub_set_worn(s_wear.worn());
+        if (!s_wear.worn()) s_axillary.reset(); // al volver a ponerlo, la meseta empieza de cero
+    }
+
     s_axillary.add(c);
     const bool stable = s_axillary.stable();
     s_temp_c = c;
@@ -211,11 +244,14 @@ static void service_temp(i2c_master_bus_handle_t bus, int64_t now_ms)
     char temp[16];
     fmt_centi(temp, sizeof(temp), c);
     if (!PRINT_RAW) {
-        printf("Temp: %s C%s\n", temp, stable ? "" : "  (not stable yet)");
+        printf("Temp: %s C%s\n", temp, !s_wear.worn() ? "  (not worn, nothing sent)" : stable ? "" : "  (not stable yet)");
     }
 
-    // Hasta que la lectura se estabiliza es la piel calentandose, no la temperatura corporal
-    if (stable) {
+    // Hasta que la lectura se estabiliza es la piel calentandose, no la temperatura corporal.
+    // Se lee cada 10 s pero a la base va una de cada 3 (cada 30 s)
+    static int stable_count = 0;
+    stable_count = (s_wear.worn() && stable) ? stable_count + 1 : 0;
+    if (stable_count % TEMP_UPLOAD_EVERY == 1) {
         db_upload_send("insertarTemperatura.php", false, "tempC=%s&numSensor=%d", temp, NUM_SENSOR_TEMP);
     }
 }
@@ -261,6 +297,12 @@ static void service_publish(int64_t now_ms)
     static int64_t next_ms = 0;
     if (now_ms < next_ms && !s_fall) return; // una caida no espera al siguiente periodo
     next_ms = now_ms + PUBLISH_PERIOD_MS;
+
+    // Quitado no se publica nada: el dashboard solo ve "worn":false en el topico de estado
+    if (!s_wear.worn()) {
+        s_peak_g = -1;
+        return;
+    }
 
     char payload[PAYLOAD_LEN];
     const size_t len = build_payload(payload, sizeof(payload));
