@@ -1,6 +1,6 @@
 # Base de datos `ProyectoIoT`
 
-MariaDB 10.11 de XAMPP. El esquema está en [`database/esquema.sql`](../database/esquema.sql), las consultas del reporte en [`database/consultas.sql`](../database/consultas.sql) y el programa de consulta de históricos en [`database/php/historico.php`](../database/php/historico.php).
+MariaDB 10.11 de XAMPP. El esquema está en [`database/esquema.sql`](../database/esquema.sql), las consultas del reporte en [`database/consultas.sql`](../database/consultas.sql) y el programa de consulta de históricos es la pestaña **Historial** del dashboard (datos de [`database/php/api_historico.php`](../database/php/api_historico.php)).
 
 ## i. Diagrama Entidad-Relación
 
@@ -78,13 +78,11 @@ erDiagram
         date fecha PK
         time hora PK
         int idAdulto FK
-        decimal acelX
-        decimal acelY
-        decimal acelZ
+        decimal picoG "pico del minuto, g"
     }
     Alerta {
         int idAdulto PK, FK
-        varchar tipo PK "caida"
+        varchar tipo PK "caida, spo2_baja, pulso_*, temp_*"
         date fecha PK
         time hora PK
         decimal valorDetectado
@@ -101,7 +99,7 @@ erDiagram
 | Dispositivo – Sensor | 1 : 1..N | El hub tiene el MAX30102 y el dot tiene el TMP117 y el MPU6050 |
 | Sensor – Lectura* | 1 : 0..N | Cada lectura la toma exactamente un sensor |
 | AdultoMayor – Lectura* | 0..1 : 0..N | De quién era la placa cuando se tomó la lectura (NULL si no estaba asignada) |
-| AdultoMayor – Alerta | 1 : 0..N | Cada caída es de un adulto |
+| AdultoMayor – Alerta | 1 : 0..N | Cada caída o signo vital fuera de rango es de un adulto |
 
 ## ii. Modelo relacional
 
@@ -115,7 +113,7 @@ erDiagram
 - **Sensor** (<u>*numSerie*</u>, <u>numSensor</u>, tipo)
 - **LecturaOxi** (<u>*numSerie*</u>, <u>*numSensor*</u>, <u>fecha</u>, <u>hora</u>, *idAdulto*, spo2, bpm)
 - **LecturaTemp** (<u>*numSerie*</u>, <u>*numSensor*</u>, <u>fecha</u>, <u>hora</u>, *idAdulto*, tempC)
-- **LecturaMov** (<u>*numSerie*</u>, <u>*numSensor*</u>, <u>fecha</u>, <u>hora</u>, *idAdulto*, acelX, acelY, acelZ)
+- **LecturaMov** (<u>*numSerie*</u>, <u>*numSensor*</u>, <u>fecha</u>, <u>hora</u>, *idAdulto*, picoG)
 - **Alerta** (<u>*idAdulto*</u>, <u>tipo</u>, <u>fecha</u>, <u>hora</u>, valorDetectado)
 
 Llaves foráneas:
@@ -168,31 +166,21 @@ Si el Diseñador no aparece, en la pestaña **Operaciones** de la base hay un en
 
 Están en [`database/consultas.sql`](../database/consultas.sql), cada una con un comentario de qué pregunta responde:
 
-1. Ficha de cada adulto.
-2. Cuidadores de un adulto.
-3. Cuidadores con varios adultos a su cargo.
-4. Placas sin asignar y adultos sin placa.
-5. Historial de un adulto.
-6. Promedios por día.
-7. Lecturas fuera de rango.
-8. Caídas con la postura después del impacto.
-9. A quién avisar en cada caída.
-10. Última lectura de cada placa.
-11. Lecturas por sensor y por día.
+1. Última lectura de cada sensor de un adulto.
+2. Historial de SpO₂, temperatura o aceleración en un rango de fechas.
+3. Promedio diario de SpO₂ y temperatura de la última semana.
+4. SpO₂ mínima y temperatura máxima y mínima del día, con su hora.
+5. Lecturas fuera de rango y la alerta que generó cada una.
+6. Alertas más recientes.
+7. Alertas por tipo en el último mes.
+8. Picos de aceleración de las últimas 24 h y si fueron caída (no se muestra en el dashboard).
+9. Sensores del adulto sin datos en los últimos 5 minutos.
+10. Cuidadores que reciben notificaciones, con sus teléfonos.
 
-Se corren en phpMyAdmin, en la pestaña **SQL**.
+Se corren en phpMyAdmin, en la pestaña **SQL** (arriba se cambia `SET @adulto = ...`).
 
 ## v. Programa de consulta de datos históricos
 
-<http://localhost/proyecto/historico.php>
+Es la pestaña **Historial** del dashboard (<http://localhost/proyecto/dashboard/#historial>). Arriba se elige a la persona y el rango (hoy, 7 días, 30 días o fechas), y muestra las consultas del punto iv; cada tarjeta lleva su número (C1 ... C10). Los datos salen de [`database/php/api_historico.php`](../database/php/api_historico.php), con las mismas consultas que `consultas.sql`.
 
-Eliges un adulto y un rango de fechas, y la página muestra:
-- Su ficha y sus placas.
-- Sus cuidadores, con teléfonos.
-- Los promedios del periodo.
-- Cuántas lecturas salieron de rango y cuántas caídas hubo.
-- Una gráfica por signo vital, con la franja del rango normal y los valores fuera de rango marcados en rojo.
-- La tabla de caídas.
-- La tabla de todas las lecturas.
-
-Para las capturas del reporte sin esperar días de lecturas reales, importa [`database/datos_demo.sql`](../database/datos_demo.sql) después del esquema. Para quitar esos datos, vuelve a importar `esquema.sql`.
+Para tener una semana de lecturas sin esperar días, `python tools\semana_demo.py` genera la de José (adulto 2) y no toca a nadie más.

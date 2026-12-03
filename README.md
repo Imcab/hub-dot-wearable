@@ -31,9 +31,8 @@ DOT (axila)                                                   ├─→ net → 
 | `components/algorithms/` | `pulse_ox` (pulso y SpO2), `fall_detect` (caídas), `axillary_temp` (temperatura confiable), `wear_detect` (¿la traen puesta?) |
 | `components/net/` | `wifi` (conexión), `db_upload` (manda las lecturas a los PHP en segundo plano), `mqtt_pub` (publica el payload JSON) y `vital_ranges.hpp` (rangos normales) |
 | `database/esquema.sql` | Esquema de la base de datos `ProyectoIoT` (MySQL de XAMPP) en 3FN, con las placas ya registradas |
-| `database/php/` | Scripts que llaman las placas (`insertarOximetria.php`, `insertarTemperatura.php`, `registrarCaida.php`) y el programa de consulta de históricos (`historico.php`). Se copian a `C:\xampp\htdocs\proyecto` |
-| `database/consultas.sql` | Consultas del reporte (cuidadores, historial, fuera de rango, caídas...) |
-| `database/datos_demo.sql` | Opcional: 3 días de lecturas de ejemplo para probar `historico.php` |
+| `database/php/` | Scripts que llaman las placas (`insertarOximetria.php`, `insertarTemperatura.php`, `insertarMovimiento.php`, `registrarCaida.php`, `registrarAlerta.php`) y las APIs del dashboard (`api_vivo.php`, `api_historico.php`). Se copian a `C:\xampp\htdocs\proyecto` |
+| `database/consultas.sql` | Las 10 consultas del reporte (las mismas del Historial del dashboard) |
 | `docs/base_de_datos.md` | Diagrama E-R, modelo relacional, normalización y cómo sacar el diagrama de phpMyAdmin |
 | `datasheets/` | Hojas de datos de los sensores |
 
@@ -127,6 +126,41 @@ Para usarlo en la laptop servidor (XAMPP):
 4. Abre `http://localhost/proyecto/dashboard/`, o desde el celular en la misma red `http://<IP de la laptop>/proyecto/dashboard/`.
 
 Parámetros opcionales en la URL: `?eq=eq04` (equipo), `?broker=ws://IP:9001` (otro broker), `?demo` (datos simulados, sin placas).
+
+## Servicio de alertas (Telegram, WhatsApp, correo) y guardado en MySQL
+
+`tools/servicio_alertas.py` corre en la laptop servidor, escucha `reto2026/+/data` en Mosquitto (llegue por WiFi o por `tools/puente_usb.py`) y:
+
+1. **Guarda las lecturas en MySQL** con los mismos PHP que las placas, al mismo ritmo que el firmware (SpO2/pulso cada 15 s, temperatura estable cada 30 s, cada caída). Además guarda **el pico de aceleración de cada minuto** en `LecturaMov` (`insertarMovimiento.php`), con el dot en el cuerpo o si hubo un golpe. Si las placas sí suben por WiFi, córrelo con `--sin-bd` para no duplicar.
+2. **Avisa al celular** a los cuidadores del adulto que trae la placa: los de `Cuida` con `Cuidador.recibeNotif` y sus `TelefonosCuidador` (`contactos.php`).
+   - **Caída:** de inmediato, cada una.
+   - **Signos vitales urgentes** (`database/php/umbrales.php`: SpO2 < 90 %, pulso < 50 o > 120 lpm, temperatura estable < 35 o > 38 °C): si siguen así 15 s seguidos. Se guardan en `Alerta` (`registrarAlerta.php`). El dashboard marca en amarillo desde el rango normal; al celular solo va lo urgente.
+   - El mismo aviso no se repite antes de 10 min (`--repetir-min`).
+
+Canales (`"canales"` en `tools/alertas_config.json`, copia de `alertas_config.ejemplo.json`; no se sube a git):
+
+| Canal | Para qué | Qué necesita |
+| --- | --- | --- |
+| `telegram` (recomendado) | Casi instantáneo, gratis, sin límite | Un bot de @BotFather (`/newbot`) y su token en `telegram.token`. Cada familiar abre el bot, manda `/start` y toca **Compartir mi número**: queda ligado solo (`tools/telegram_chats.json`) |
+| `callmebot` | WhatsApp gratis | Cada celular saca su apikey (<https://www.callmebot.com/blog/free-api-whatsapp-messages/>). Tiene límite y a veces tarda |
+| `correo` | Personal médico | SMTP (Gmail con contraseña de aplicación) y `correo.para` |
+| `consola` | Pruebas | Nada: imprime los mensajes |
+
+`"permitidos"`: solo esos números reciben (los teléfonos de ejemplo de la BD son inventados). Una base creada antes de estos cambios necesita `database/migracion_alertas.sql`.
+
+```
+python tools/servicio_alertas.py                       # el servicio (Ctrl+C para salir)
+python tools/servicio_alertas.py --probar 5512345678   # un aviso de prueba
+python tools/servicio_alertas.py --canal consola       # sin mandar nada
+python tools/servicio_alertas.py --telegram-ids        # quién le ha escrito al bot
+```
+
+## Datos de demostración: dos adultos
+
+- **María (1)** trae las placas reales: sus lecturas son las que se van guardando.
+- **José (2)** tiene una semana de datos generada por `python tools/semana_demo.py` (mismo ritmo que el firmware, con bajadas de SpO2, fiebre, una bradicardia y dos caídas; las alertas siguen la regla del servicio). Solo borra y regenera lo de José. Termina hace 30 min: córrelo otra vez antes de presentar para que "últimas 24 horas" tenga datos.
+
+La pestaña **Historial** del dashboard tiene una tarjeta por cada consulta de `database/consultas.sql` (etiquetas C1 a C10) y se actualiza sola cada 30 s.
 
 ## Autores
 

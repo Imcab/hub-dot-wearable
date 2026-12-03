@@ -118,6 +118,9 @@ class Placa(threading.Thread):
 
     def handle(self, line):
         self.identify(line)
+        # Reinicios de la placa (falta de corriente, panic): a la consola, para saber por que se cayo
+        if re.search(r'rst:0x|[Bb]rownout|Guru Meditation|abort\(\)|Backtrace:|Rebooting', line):
+            print(f'[{self.board or self.port}] REINICIO: {line}', flush=True)
         # Errores y advertencias de la placa: a la consola, para diagnosticar sin cerrar el puente
         if re.match(r'^[EW] \(\d+\)', line) and 'wifi' not in line and 'mqtt' not in line and 'esp-tls' not in line \
                 and 'transport_base' not in line and 'mqtt_client' not in line:

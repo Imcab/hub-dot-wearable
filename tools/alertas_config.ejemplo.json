@@ -1,0 +1,40 @@
+{
+  "canales": [
+    "telegram",
+    "consola"
+  ],
+  "lada_pais": "52",
+  "permitidos": [
+    "5512345678"
+  ],
+  "telegram": {
+    "token": "PEGA_AQUI_EL_TOKEN_DE_BOTFATHER",
+    "chats": {}
+  },
+  "callmebot": {
+    "apikeys": {
+      "+525512345678": "123456"
+    }
+  },
+  "correo": {
+    "servidor": "smtp.gmail.com",
+    "puerto": 587,
+    "usuario": "tu_cuenta@gmail.com",
+    "contrasena": "contraseña de aplicación de 16 letras",
+    "para": [
+      "medico@ejemplo.com"
+    ]
+  },
+  "twilio": {
+    "account_sid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "auth_token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "desde": "+14155238886"
+  },
+  "umbrales": {
+    "spo2Min": 90,
+    "bpmMin": 50,
+    "bpmMax": 120,
+    "tempMin": 35.0,
+    "tempMax": 38.0
+  }
+}

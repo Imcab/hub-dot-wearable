@@ -7,14 +7,14 @@
 <title>Hub&amp;Dot</title>
 <link rel="icon" href="img/icono.png">
 <link rel="apple-touch-icon" href="img/icono.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 <div class="app">
   <header class="top">
     <div class="brand">
       <img class="logo" src="img/logo.png" alt="hub&amp;dot">
-      <span class="who" id="who">María López García · 81 años</span>
+      <select class="select sm" id="pac-sel" aria-label="Adulto mayor que se observa"><option>Cargando…</option></select>
     </div>
 
     <nav class="top-center" aria-label="Secciones">
@@ -39,8 +39,8 @@
         <div class="card pac">
           <div class="info">
             <div>
-              <h1 id="pac-name">María López García</h1>
-              <div class="meta" id="pac-meta">81 años · Monitoreo continuo</div>
+              <h1 id="pac-name">—</h1>
+              <div class="meta" id="pac-meta">Monitoreo continuo</div>
             </div>
             <div class="recent">
               <div class="sub">En los últimos 10 minutos</div>
@@ -179,7 +179,7 @@
             <div class="slide">
               <div>
                 <h2>Temperatura axilar</h2>
-                <p class="lead">El dot la mide en la axila. Al ponérselo sube poco a poco; tras 5 minutos parejos se marca como estable.</p>
+                <p class="lead">El dot la mide en la axila. Al ponérselo sube poco a poco; cuando lleva 30 segundos pareja se marca como estable.</p>
                 <div class="huge"><span data-v="temp" data-dec="1">—</span><span class="u">°C</span></div>
                 <div class="state" data-state="temp"></div>
               </div>
@@ -213,16 +213,17 @@
     </section>
 
     <!-- ================= HISTORIAL ================= -->
+    <!-- Cada tarjeta es una de las consultas de database/consultas.sql (la etiqueta Cn) -->
     <section class="view" id="v-historial">
       <div class="hist">
         <div class="filters">
-          <select class="select" id="h-adulto" aria-label="Adulto mayor"></select>
           <div class="chips" id="h-chips">
             <button data-r="hoy">Hoy</button><button class="on" data-r="7">7 días</button><button data-r="30">30 días</button><button data-r="custom">Fechas</button>
           </div>
           <div class="dates" id="h-dates">
             <input type="date" id="h-desde" aria-label="Desde"> a <input type="date" id="h-hasta" aria-label="Hasta">
           </div>
+          <span class="sub" id="h-upd"></span>
         </div>
 
         <div class="ficha">
@@ -235,31 +236,66 @@
             </dl>
           </div>
           <div class="card">
-            <div class="label">Cuidadores</div>
+            <div class="row-between"><div class="label">Cuidadores · a quién se avisa</div><span class="qn" title="Consulta 10 de database/consultas.sql">C10</span></div>
             <div class="people" id="h-cuid"></div>
+          </div>
+        </div>
+
+        <div class="h2col">
+          <div class="card">
+            <div class="row-between"><div class="label">Última lectura de cada sensor</div><span class="qn" title="Consulta 1 de database/consultas.sql">C1</span></div>
+            <div class="last3" id="h-last"></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="label">Sus sensores: ¿enviaron datos en los últimos 5 min?</div><span class="qn" title="Consulta 9 de database/consultas.sql">C9</span></div>
+            <div class="tablewrap short"><table><thead><tr><th>Sensor</th><th>Última lectura</th><th></th></tr></thead><tbody id="h-sens"></tbody></table></div>
           </div>
         </div>
 
         <div class="kpis" id="h-kpis"></div>
 
-        <div class="charts3">
-          <div class="card"><div class="row-between"><div class="label">Oxigenación</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-spo2"></div></div>
-          <div class="card"><div class="row-between"><div class="label">Frecuencia cardiaca</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-bpm"></div></div>
-          <div class="card"><div class="row-between"><div class="label">Temperatura axilar</div><span class="sub">Franja verde = rango normal</span></div><div class="hchart" id="h-c-temp"></div></div>
+        <div class="charts2">
+          <div class="card"><div class="row-between"><div class="label">Oxigenación</div><span class="sub"><span class="h-res"></span><span class="qn" title="Consulta 2 de database/consultas.sql">C2</span></span></div><div class="hchart" id="h-c-spo2"></div></div>
+          <div class="card"><div class="row-between"><div class="label">Frecuencia cardiaca</div><span class="sub"><span class="h-res"></span><span class="qn" title="Consulta 2 de database/consultas.sql">C2</span></span></div><div class="hchart" id="h-c-bpm"></div></div>
+          <div class="card"><div class="row-between"><div class="label">Temperatura axilar</div><span class="sub"><span class="h-res"></span><span class="qn" title="Consulta 2 de database/consultas.sql">C2</span></span></div><div class="hchart" id="h-c-temp"></div></div>
+        </div>
+        <div class="sub legend-note">Franja verde = rango normal · línea roja punteada = límite urgente (manda aviso al celular)</div>
+
+        <div class="h2col">
+          <div class="card">
+            <div class="row-between"><div class="label">Promedio diario de la última semana</div><span class="qn" title="Consulta 3 de database/consultas.sql">C3</span></div>
+            <div class="mini2"><div><div class="sub">Oxigenación (%)</div><div class="mchart" id="h-c3-spo2"></div></div>
+              <div><div class="sub">Temperatura (°C)</div><div class="mchart" id="h-c3-temp"></div></div></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="label" id="h-c4-t">Peor momento del día</div><span class="qn" title="Consulta 4 de database/consultas.sql">C4</span></div>
+            <div class="ext3" id="h-c4"></div>
+          </div>
         </div>
 
         <div class="card">
-          <div class="label">Caídas</div>
-          <div class="falls" id="h-falls"></div>
-        </div>
-
-        <div class="card">
-          <div class="row-between"><div class="label">Todas las lecturas <span class="sub" id="h-count" style="display:inline"></span></div><span class="sub"><span class="out">▲</span> fuera de rango</span></div>
+          <div class="row-between"><div class="label">Lecturas fuera de rango en el periodo, por episodio <span class="sub" id="h-c5-n" style="display:inline"></span></div><span class="qn" title="Consulta 5 de database/consultas.sql">C5</span></div>
+          <div class="sub" id="h-c5-sub"></div>
           <div class="tablewrap"><table>
-            <thead><tr><th>Fecha</th><th>Hora</th><th class="n">SpO2 (%)</th><th class="n">Pulso (lpm)</th><th class="n">Temp. (°C)</th></tr></thead>
-            <tbody id="h-rows"></tbody>
+            <thead><tr><th>Fecha</th><th>Horario</th><th>Variable</th><th class="n">Lecturas</th><th class="n">Peor valor</th><th>Alerta generada</th></tr></thead>
+            <tbody id="h-c5"></tbody>
           </table></div>
-          <button class="more" id="h-more" hidden>Mostrar más</button>
+        </div>
+
+        <div class="h2col">
+          <div class="card">
+            <div class="row-between"><div class="label">Últimas 8 alertas</div><span class="qn" title="Consulta 6 de database/consultas.sql">C6</span></div>
+            <ul class="alist" id="h-c6"></ul>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="label">Alertas por tipo en el último mes</div><span class="qn" title="Consulta 7 de database/consultas.sql">C7</span></div>
+            <div class="mchart tall" id="h-c7"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label">Caídas en el periodo</div>
+          <div class="falls" id="h-falls"></div>
         </div>
       </div>
     </section>
@@ -279,6 +315,6 @@
 
 <script src="vendor/echarts.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -11,8 +11,14 @@ static constexpr float DC_TAU_S = 1.6f;        // constante de tiempo del filtro
 static constexpr float WARMUP_S = 1.5f;        // tiempo para que el DC converja al poner el dedo
 static constexpr float THRESHOLD_FRAC = 0.4f;  // histeresis = 40% de la amplitud pico-valle promedio
 static constexpr float PEAK_DECAY_PER_S = 0.78f; // el umbral baja si la senal se hace mas debil
-static constexpr float MIN_AC_FRAC = 0.0005f;  // pulso minimo = 0.05% del DC (abajo de eso es ruido)
-static constexpr int MIN_BEATS_VALID = 5;      // intervalos buenos antes de mostrar un valor (evita lecturas falsas al re-sincronizar)
+static constexpr float MIN_AC_FRAC = 0.0005f;  // pulso minimo = 0.05% del DC (abajo de eso es ruido).
+                                               // Con 0.02% la muneca daba 40-49 lpm y SpO2 73-90 %: falsos
+// Muestreo rapido (expo): se reporta desde el PRIMER intervalo bueno, igual que la temperatura
+// cruda, en vez de esperar 5 latidos y 4 ratios (eso tardaba hasta ~50 s). Los primeros valores
+// son mas ruidosos; se van promediando con los siguientes latidos (hasta 8 / 4). Para volver al
+// modo estable: MIN_BEATS_VALID = 5 y MIN_RATIOS_VALID = 4
+static constexpr int MIN_BEATS_VALID = 1;      // intervalos buenos antes de mostrar el pulso
+static constexpr int MIN_RATIOS_VALID = 1;     // latidos con ratio R antes de mostrar el SpO2
 static constexpr float EARLY_FRAC = 0.6f;      // un "latido" antes del 60% del intervalo promedio se ignora
 static constexpr float OUTLIER_FRAC = 0.35f;   // intervalo que se aleja >35% del promedio = falso latido
 
@@ -220,8 +226,8 @@ PulseOximeter::Result PulseOximeter::result() const
         res.hr_valid = res.bpm >= MIN_BPM && res.bpm <= MAX_BPM;
     }
 
-    // El buffer de ratios guarda 4; ademas se exige el mismo numero de latidos que para BPM
-    if (ratio_count_ >= MAX_RATIOS && int_count_ >= MIN_BEATS_VALID) {
+    // Promedio de los ratios que haya (hasta 4)
+    if (ratio_count_ >= MIN_RATIOS_VALID && int_count_ >= MIN_BEATS_VALID) {
         float r = 0;
         for (int i = 0; i < ratio_count_; i++) r += ratios_[i];
         r /= ratio_count_;

@@ -135,8 +135,9 @@ extern "C" void app_main(void)
     cfg.adc_range = MAX30102_ADC_RGE_16384NA;
     cfg.sample_rate = MAX30102_SR_100SPS;
     cfg.pulse_width = MAX30102_PW_411US;
-    cfg.led_red_pa = MAX30102_LED_PA_FROM_MA(12.0);
-    cfg.led_ir_pa = MAX30102_LED_PA_FROM_MA(12.0);
+    // 25 mA: en la muneca (piel mas gruesa que la yema) con 12 mA casi no regresaba luz
+    cfg.led_red_pa = MAX30102_LED_PA_FROM_MA(25.0);
+    cfg.led_ir_pa = MAX30102_LED_PA_FROM_MA(25.0);
     cfg.fifo_a_full = 15;
     cfg.fifo_rollover = true;
 

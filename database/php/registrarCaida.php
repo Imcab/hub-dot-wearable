@@ -4,21 +4,16 @@
 // Melissa Moreno Franca
 //
 // Lo llama el dot cuando detecta una caida (con reintentos hasta 10 min):
-//   registrarCaida.php?pico=3.45&ax=120&ay=-980&az=40&numSensor=2&serie=B81F3F2CA220&retraso=0
+//   registrarCaida.php?pico=7.84&numSensor=2&serie=B81F3F2CA220&retraso=0
 //
-// pico en g; ax, ay, az en mg (la postura despues de la caida). Guarda, en una transaccion,
-// la LecturaMov del MPU6050 y la Alerta 'caida' del adulto que trae puesta la placa.
+// pico en g. Guarda, en una transaccion, la LecturaMov del MPU6050 (picoG = pico del impacto)
+// y la Alerta 'caida' del adulto que trae puesta la placa. La llama tools/servicio_alertas.py
+// con las caidas que llegan por MQTT.
 
 require __DIR__ . '/conexion.php';
 
 $pico = numero('pico');
-$ax = numero('ax') / 1000;
-$ay = numero('ay') / 1000;
-$az = numero('az') / 1000;
-if ($pico < 0 || $pico > 9999.99) responder(400, 'pico fuera de rango');
-foreach ([$ax, $ay, $az] as $a) {
-    if (abs($a) > 999.999) responder(400, 'aceleracion fuera de rango');
-}
+if ($pico < 0 || $pico > 999.99) responder(400, 'pico fuera de rango');
 $serie = serie();
 $numSensor = numSensor();
 $retraso = retraso();
@@ -44,11 +39,12 @@ try {
 
     $db->begin_transaction();
 
-    // INSERT IGNORE solo para la llave repetida (un reintento de la misma caida): el sensor
-    // y el adulto ya se verificaron arriba
-    $st = $db->prepare('INSERT IGNORE INTO LecturaMov (numSerie, numSensor, fecha, hora, idAdulto, acelX, acelY, acelZ)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    $st->bind_param('sissiddd', $serie, $numSensor, $fecha, $hora, $idAdulto, $ax, $ay, $az);
+    // Un reintento de la misma caida no duplica nada (misma llave). Si en ese mismo segundo ya estaba la fila del minuto (insertarMovimiento.php), se queda
+    // con el pico mayor
+    $st = $db->prepare('INSERT INTO LecturaMov (numSerie, numSensor, fecha, hora, idAdulto, picoG)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON DUPLICATE KEY UPDATE picoG = GREATEST(picoG, VALUES(picoG))');
+    $st->bind_param('sissid', $serie, $numSensor, $fecha, $hora, $idAdulto, $pico);
     $st->execute();
 
     if ($idAdulto !== null) {

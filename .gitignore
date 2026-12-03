@@ -4,3 +4,7 @@ sdkconfig.old
 .vscode/
 .devcontainer/
 managed_components/
+
+# Claves de Telegram/WhatsApp/correo (copiar de tools/alertas_config.ejemplo.json) y chats ligados al bot
+tools/alertas_config.json
+tools/telegram_chats.json

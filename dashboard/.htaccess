@@ -1,0 +1,7 @@
+# El navegador siempre pregunta si hay una version nueva (si no cambio, Apache contesta 304 y usa
+# la que ya tiene). Sin esto, un app.js viejo en cache puede no coincidir con el index.html nuevo
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|css)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

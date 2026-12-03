@@ -6,8 +6,7 @@
 #define AXILLARY_TEMP_HPP
 
 // Decide cuando se puede confiar en la temperatura de la axila (TMP117, placa dot). Un sensor
-// que acaba de tocar la piel, o el brazo abierto, marcan bajo y siguen cambiando: el valor solo
-// cuenta despues de una meseta a temperatura corporal
+// que acaba de tocar la piel, o el brazo abierto, marcan bajo y siguen cambiando
 class AxillaryTemp {
 public:
     static constexpr int PERIOD_S = 10;              // una lectura cada 10 s (TEMP_PERIOD_MS del dot)
@@ -23,7 +22,7 @@ public:
         if (count_ < WINDOW) count_++;
     }
 
-    // True cuando las ultimas WINDOW lecturas son parejas y estan en rango corporal
+    // True cuando las ultimas lecturas son parejas y estan en rango corporal
     bool stable() const
     {
         if (count_ < WINDOW) return false;

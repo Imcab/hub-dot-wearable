@@ -9,12 +9,7 @@
 
 // Detecta caidas solo con el acelerometro (MPU6050, placa dot), muestra por muestra con addSample().
 //
-// Una caida es un golpe seguido de un cambio de postura que se mantiene:
-//   1. Impacto: la magnitud de la aceleracion pasa de IMPACT_G
-//   2. Asentamiento: el cuerpo se detiene, esta parte se ignora
-//   3. Observacion: espera a que el cuerpo quede quieto, o a que se acabe MAX_WATCH_S
-//   4. Decision: angulo entre la gravedad de antes del golpe y la de ahora
-//
+// Una caida es un golpe seguido de un cambio de postura que se mantiene.
 // Solo cuenta cuanto cambio la gravedad, nunca hacia donde, asi que no importa como quede la
 // placa en la axila y no necesita calibracion.
 //

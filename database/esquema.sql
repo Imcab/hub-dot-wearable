@@ -4,7 +4,6 @@
 --
 -- Base de datos ProyectoIoT (MySQL/MariaDB de XAMPP). Se importa desde phpMyAdmin
 -- (pestaña Importar) o con:  mysql -u root < esquema.sql
--- OJO: borra la base de datos si ya existe.
 --
 -- Normalizada a 3FN con llaves naturales: solo las personas (AdultoMayor, Cuidador) tienen
 -- un id AUTO_INCREMENT, porque no hay un dato propio que las identifique. Lo demas se
@@ -117,56 +116,57 @@ CREATE TABLE LecturaTemp (
     FOREIGN KEY (idAdulto) REFERENCES AdultoMayor (idAdulto) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- Se guarda una por caida: la postura despues del impacto
+-- Movimiento: una fila por minuto con el pico de aceleracion de ese minuto (lo guarda
+-- tools/servicio_alertas.py con insertarMovimiento.php) y una por cada caida (registrarCaida.php):
+-- el pico del impacto. El dot solo publica la magnitud (peak_g), no los ejes
 CREATE TABLE LecturaMov (
     numSerie   CHAR(12) NOT NULL,
     numSensor  TINYINT UNSIGNED NOT NULL,
     fecha      DATE NOT NULL DEFAULT (CURDATE()),
     hora       TIME NOT NULL DEFAULT (CURTIME()),
     idAdulto   INT,
-    acelX      DECIMAL(6,3) NOT NULL,            -- g
-    acelY      DECIMAL(6,3) NOT NULL,
-    acelZ      DECIMAL(6,3) NOT NULL,
+    picoG      DECIMAL(5,2) NOT NULL,            -- g, magnitud maxima (1 g = en reposo)
     PRIMARY KEY (numSerie, numSensor, fecha, hora),
     INDEX (idAdulto, fecha, hora),
+    CONSTRAINT chk_mov_pico CHECK (picoG BETWEEN 0 AND 999.99),
     FOREIGN KEY (numSerie, numSensor) REFERENCES Sensor (numSerie, numSensor)
         ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (idAdulto) REFERENCES AdultoMayor (idAdulto) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- La alerta es del adulto (no del sensor): si la placa se reasigna, sus caidas no se mueven
+-- La alerta es del adulto (no del sensor): si la placa se reasigna, sus caidas no se mueven.
+-- Las caidas las guarda registrarCaida.php; las de signos vitales, registrarAlerta.php (las
+-- manda tools/servicio_alertas.py cuando un valor sigue fuera de rango ~15 s)
 CREATE TABLE Alerta (
     idAdulto        INT NOT NULL,
     tipo            VARCHAR(20) NOT NULL,
     fecha           DATE NOT NULL DEFAULT (CURDATE()),
     hora            TIME NOT NULL DEFAULT (CURTIME()),
-    valorDetectado  DECIMAL(6,2),                -- caida: pico de aceleracion en g
+    valorDetectado  DECIMAL(6,2),                -- caida: pico en g; spo2 en %; pulso en lpm; temp en C
     PRIMARY KEY (idAdulto, tipo, fecha, hora),   -- tambien sirve para buscar caidas repetidas rapido
-    CONSTRAINT chk_alerta_tipo CHECK (tipo IN ('caida')),
+    CONSTRAINT chk_alerta_tipo CHECK (tipo IN ('caida', 'spo2_baja', 'pulso_bajo', 'pulso_alto',
+                                               'temp_baja', 'temp_alta')),
     FOREIGN KEY (idAdulto) REFERENCES AdultoMayor (idAdulto) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Datos para probar (sin lecturas: esas las llenan las placas)
--- Maria (1) trae puestas las dos placas reales. Jose (2) y Carmen (3) son de ejemplo para
--- probar las relaciones; sus placas (AA..., BB...) no existen fisicamente.
+-- Maria (1) trae puestas las dos placas reales. Jose (2) es de ejemplo: sus placas (AA...) no
+-- existen fisicamente; su semana de lecturas la genera tools/semana_demo.py.
 
 INSERT INTO AdultoMayor (idAdulto, nombre, apPaterno, apMaterno, fechaNac) VALUES
     (1, 'Maria',  'Lopez',     'Garcia',  '1945-03-12'),
-    (2, 'Jose',   'Hernandez', 'Ruiz',    '1940-07-28'),
-    (3, 'Carmen', 'Diaz',      NULL,      '1950-11-02');
+    (2, 'Jose',   'Hernandez', 'Ruiz',    '1940-07-28');
 
 INSERT INTO Cuidador (idCuidador, nombre, apPaterno, apMaterno, recibeNotif) VALUES
     (1, 'Laura',     'Lopez',   'Martinez', TRUE),
     (2, 'Ricardo',   'Sanchez', 'Torres',   TRUE),
-    (3, 'Ana',       'Gomez',   'Perez',    FALSE),
-    (4, 'Fernando',  'Diaz',    'Ortiz',    TRUE);
+    (3, 'Ana',       'Gomez',   'Perez',    FALSE);
 
 -- Laura tiene dos telefonos, Ana ninguno (la tabla aparte permite 0, 1 o varios)
 INSERT INTO TelefonosCuidador (idCuidador, telefono) VALUES
     (1, '8112345678'),
     (1, '8187654321'),
-    (2, '8111122233'),
-    (4, '8199988877');
+    (2, '8111122233');
 
 -- Muchos a muchos: Maria tiene tres cuidadores y Ricardo cuida a dos adultos.
 -- Laura es hija de Maria y enfermera de Jose: mismo cuidador, rol distinto segun el adulto
@@ -176,16 +176,13 @@ INSERT INTO Cuida (idCuidador, idAdulto, rol, parentesco) VALUES
     (2, 1, 'enfermero', NULL),
     (2, 2, 'enfermero', NULL),
     (3, 1, 'medico',    NULL),
-    (3, 2, 'medico',    NULL),
-    (4, 3, 'familiar',  'hijo');
+    (3, 2, 'medico',    NULL);
 
--- Carmen (3) todavia no tiene placa, y hay un dot en bodega sin asignar (idAdulto NULL)
 INSERT INTO Dispositivo (numSerie, tipo, idAdulto) VALUES
     ('B81F3F2CA220', 'dot', 1),
     ('B81F3F2C9240', 'hub', 1),
     ('AAAAAAAA0001', 'hub', 2),
-    ('AAAAAAAA0002', 'dot', 2),
-    ('BBBBBBBB0001', 'dot', NULL);
+    ('AAAAAAAA0002', 'dot', 2);
 
 INSERT INTO Sensor (numSerie, numSensor, tipo) VALUES
     ('B81F3F2CA220', 1, 'TMP117'),
@@ -193,6 +190,4 @@ INSERT INTO Sensor (numSerie, numSensor, tipo) VALUES
     ('B81F3F2C9240', 1, 'MAX30102'),
     ('AAAAAAAA0001', 1, 'MAX30102'),
     ('AAAAAAAA0002', 1, 'TMP117'),
-    ('AAAAAAAA0002', 2, 'MPU6050'),
-    ('BBBBBBBB0001', 1, 'TMP117'),
-    ('BBBBBBBB0001', 2, 'MPU6050');
+    ('AAAAAAAA0002', 2, 'MPU6050');
